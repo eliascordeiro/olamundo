@@ -449,6 +449,25 @@ Migracao V15. Carne e cheque proprios da loja viram **contas a receber** control
   revisado em `relatorio_formas_pagamento.md`. Ainda sem tela de cadastro de formas (use a API).
 - Ainda fora: recebimento parcial, juros/multa automaticos, cheque devolvido, caixa e fiscal.
 
+## Etapa 9 - entregas e montagem
+
+Migracao V16. Entrega e montagem de pedidos **confirmados**.
+
+- **Montadores** sao da empresa (`/api/stores/{storeId}/assemblers`): qualquer membro lista; OWNER/MANAGER cadastram
+  (`requestId` idempotente) e editam/inativam com `version`.
+- **Agendar**: POST `/orders/{orderId}/delivery` com `scheduledDate` (obrigatoria), `addressId` (endereco de entrega do
+  cliente; ausente usa o endereco principal do cliente, se houver; pedido sem cliente = retirada, sem endereco), `notes`,
+  `assemblyRequired`, `assemblyDate` e `assemblerId`. So pedido confirmado; segunda entrega do mesmo pedido retorna 409.
+  O endereco e **copiado** no agendamento: mudar o cadastro do cliente depois nao altera a entrega.
+- **Alterar** (`/delivery/update`, exige `version`) so enquanto agendada. **Baixar** (`/delivery/deliver`) e **concluir
+  montagem** (`/delivery/assemble`) exigem `version`; repetir retorna 200. A montagem so conclui depois da entrega baixada.
+- GET `/deliveries` lista por situacao (`SCHEDULED`, `DELIVERED`, `CANCELLED`) e data; qualquer membro consulta, so
+  OWNER/MANAGER agendam e dao baixa.
+- **Cancelar o pedido** cancela a entrega agendada; se a entrega **ja foi realizada**, o cancelamento e recusado (409) e
+  nada muda ate a devolucao da mercadoria ser resolvida.
+- Legado: `tools/legacy-import/murimel_assemblers.py` carrega os montadores (sem a senha do legado). Ainda sem tela de
+  cadastro de montadores (use a API ou a carga). Fora: comissao de montagem, rota/frete por entrega e agenda por montador.
+
 ## Executar localmente
 
 Requisitos: JDK 21, PostgreSQL 17, MongoDB e Gradle Wrapper (incluido).
@@ -725,7 +744,8 @@ provisionamento de infraestrutura nao estao incluidos.
    NCM/CFOP e historico de preco.
 7. **Entrega atual:** migracao V14, venda de balcao (cliente, vendedor, frete, desconto por item, custo congelado).
 8. **Entrega atual:** migracao V15, formas de pagamento, pagamentos multiplos por venda e contas a receber.
-9. **Proxima:** piloto em uma loja, loja de saida por item, entrega/montagem, comissao e, por fim, NF-e via arquivo TXT.
+9. **Entrega atual:** migracao V16, entregas e montagem.
+10. **Proxima:** comissao e relatorios, loja de saida por item, piloto em uma loja e, por fim, NF-e via arquivo TXT.
 
 Cada etapa deve ser testada e aprovada no Railway antes de iniciar a seguinte.
 Ainda nao e uma plataforma de vendas completa nem liberacao para operacao financeira.

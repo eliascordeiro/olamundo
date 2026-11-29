@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import com.example.olamundo.catalog.application.CatalogService;
 import com.example.olamundo.customers.application.CustomerRepository;
+import com.example.olamundo.deliveries.application.DeliveryService;
 import com.example.olamundo.inventory.application.InventoryService;
 import com.example.olamundo.inventory.domain.StockMovement.MovementType;
 import com.example.olamundo.orders.domain.Order;
@@ -37,10 +38,11 @@ public class OrderService {
 	private final CustomerRepository customers;
 	private final SalespersonRepository salespeople;
 	private final PaymentService payments;
+	private final DeliveryService deliveries;
 
 	public OrderService(OrderRepository orders, CatalogService catalog, InventoryService inventory,
 			StoreAuthorization authorization, CompanyAccess company, CustomerRepository customers,
-			SalespersonRepository salespeople, PaymentService payments) {
+			SalespersonRepository salespeople, PaymentService payments, DeliveryService deliveries) {
 		this.orders = orders;
 		this.catalog = catalog;
 		this.inventory = inventory;
@@ -49,6 +51,7 @@ public class OrderService {
 		this.customers = customers;
 		this.salespeople = salespeople;
 		this.payments = payments;
+		this.deliveries = deliveries;
 	}
 
 	/** `discount` e um valor em reais sobre a linha inteira; ausente vale zero. */
@@ -152,6 +155,7 @@ public class OrderService {
 			return order;
 		}
 		payments.onCancel(storeId, id);
+		deliveries.onCancel(storeId, id, userId);
 		if (order.summary().status() == Order.Status.CONFIRMED) {
 			// Match confirmation's lock order; any failed return rolls back the entire cancellation.
 			for (var line : order.items()) {

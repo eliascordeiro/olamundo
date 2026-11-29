@@ -73,6 +73,11 @@ As 23 modalidades do legado viram formas de pagamento da empresa; o **tipo e as 
 (carne/cheque Murimel = contas a receber; Losango/Santander/Omni/Credipar/Simec = financeira; a vista/debito/PIX/transferencia
 = imediato; o resto = cartao). Revise o relatorio antes de aplicar. Idempotente; codigos antigos rastreados em `legacy_codes`.
 
+### 8) Montadores (`murimel_assemblers.py`)
+Gera `carga_montadores.sql` (+ `relatorio_montadores.md`, `montadores_descartados.csv`). **Depende da V16.** Nome repetido
+(ignorando maiusculas) ou curto e descartado; telefone fora do padrao fica vazio; a **senha do legado nunca e lida**.
+Idempotente; codigos antigos rastreados em `legacy_codes`.
+
 ### Como aplicar (teste local descartavel)
 ```bash
 docker run -d --name murimel-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55433:5432 postgres:17-alpine

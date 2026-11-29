@@ -112,6 +112,7 @@ abstract class StoreApiTestSupport extends MongoIntegrationTest {
 	@AfterEach
 	void cleanupStoreData() {
 		for (UUID id : createdStores) {
+			jdbc.sql("DELETE FROM deliveries WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM receivables WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM sale_payments WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM sales_order_lines WHERE store_id = :id").param("id", id).update();
@@ -125,6 +126,7 @@ abstract class StoreApiTestSupport extends MongoIntegrationTest {
 			jdbc.sql("DELETE FROM stores WHERE id = :id").param("id", id).update();
 		}
 		for (UUID id : createdOwners) {
+			jdbc.sql("DELETE FROM assemblers WHERE owner_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM payment_methods WHERE owner_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM customer_delivery_addresses WHERE owner_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM customer_legacy_codes WHERE owner_id = :id").param("id", id).update();

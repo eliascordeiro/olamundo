@@ -48,12 +48,14 @@ public class JdbcOrderRepository implements OrderRepository {
 		for (var line : items) {
 			jdbc.sql("""
 					INSERT INTO sales_order_lines
-					(store_id, order_id, product_id, product_name, sku, quantity, unit_price, line_total, discount, unit_cost)
-					VALUES (:store, :order, :product, :name, :sku, :quantity, :price, :total, :discount, :cost)
+					(store_id, order_id, product_id, product_name, sku, quantity, unit_price, line_total, discount, unit_cost,
+					 exit_store_id, exit_product_id)
+					VALUES (:store, :order, :product, :name, :sku, :quantity, :price, :total, :discount, :cost, :exitStore, :exitProduct)
 					""").param("store", storeId).param("order", id).param("product", line.productId())
 					.param("name", line.productName()).param("sku", line.sku()).param("quantity", line.quantity())
 					.param("price", line.unitPrice()).param("total", line.lineTotal())
-					.param("discount", line.discount()).param("cost", line.unitCost()).update();
+					.param("discount", line.discount()).param("cost", line.unitCost())
+					.param("exitStore", line.exitStoreId()).param("exitProduct", line.exitProductId()).update();
 		}
 		requireOne(jdbc.sql("UPDATE sales_orders SET total = :total WHERE store_id = :store AND id = :id AND status = 'DRAFT'")
 				.param("total", total).param("store", storeId).param("id", id).update());
@@ -65,12 +67,17 @@ public class JdbcOrderRepository implements OrderRepository {
 				.param("store", storeId).param("id", id).query((row, index) -> summary(row)).optional();
 		return header.map(summary -> {
 			var items = jdbc.sql("""
-					SELECT * FROM sales_order_lines WHERE store_id = :store AND order_id = :id ORDER BY product_id
+					SELECT l.*, COALESCE(l.exit_store_id, l.store_id) AS eff_store,
+					    COALESCE(l.exit_product_id, l.product_id) AS eff_product, s.name AS exit_store_name
+					FROM sales_order_lines l LEFT JOIN stores s ON s.id = COALESCE(l.exit_store_id, l.store_id)
+					WHERE l.store_id = :store AND l.order_id = :id
+					ORDER BY eff_store, eff_product
 					""").param("store", storeId).param("id", id).query((row, index) ->
 					new Order.Line(row.getObject("product_id", UUID.class), row.getString("product_name"),
 							row.getString("sku"), row.getInt("quantity"), row.getBigDecimal("unit_price"),
 							row.getBigDecimal("line_total"), row.getBigDecimal("discount"),
-							row.getBigDecimal("unit_cost"))).list();
+							row.getBigDecimal("unit_cost"), row.getObject("eff_store", UUID.class),
+							row.getString("exit_store_name"), row.getObject("eff_product", UUID.class))).list();
 			return new Order(summary, items);
 		});
 	}

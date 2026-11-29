@@ -22,6 +22,7 @@ import com.example.olamundo.salespeople.application.SalespersonRepository;
 import com.example.olamundo.shared.PageSlice;
 import com.example.olamundo.stores.application.CompanyAccess;
 import com.example.olamundo.stores.application.StoreAuthorization;
+import com.example.olamundo.stores.application.StoreRepository;
 import com.example.olamundo.stores.domain.StoreRole;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -41,11 +42,12 @@ public class OrderService {
 	private final PaymentService payments;
 	private final DeliveryService deliveries;
 	private final ReportService reports;
+	private final StoreRepository stores;
 
 	public OrderService(OrderRepository orders, CatalogService catalog, InventoryService inventory,
 			StoreAuthorization authorization, CompanyAccess company, CustomerRepository customers,
 			SalespersonRepository salespeople, PaymentService payments, DeliveryService deliveries,
-			ReportService reports) {
+			ReportService reports, StoreRepository stores) {
 		this.orders = orders;
 		this.catalog = catalog;
 		this.inventory = inventory;
@@ -56,12 +58,17 @@ public class OrderService {
 		this.payments = payments;
 		this.deliveries = deliveries;
 		this.reports = reports;
+		this.stores = stores;
 	}
 
-	/** `discount` e um valor em reais sobre a linha inteira; ausente vale zero. */
-	public record RequestedItem(UUID productId, BigDecimal quantity, BigDecimal discount) {
+	/** `discount` e um valor em reais sobre a linha inteira; `exitStoreId` e a loja de onde o estoque sai (ausente = esta loja). */
+	public record RequestedItem(UUID productId, BigDecimal quantity, BigDecimal discount, UUID exitStoreId) {
+		public RequestedItem(UUID productId, BigDecimal quantity, BigDecimal discount) {
+			this(productId, quantity, discount, null);
+		}
+
 		public RequestedItem(UUID productId, BigDecimal quantity) {
-			this(productId, quantity, null);
+			this(productId, quantity, null, null);
 		}
 	}
 
@@ -101,8 +108,14 @@ public class OrderService {
 			var gross = product.price().multiply(BigDecimal.valueOf(units));
 			var discount = discount(item.discount(), gross);
 			var lineTotal = gross.subtract(discount);
+			UUID exitStore = null;
+			UUID exitProduct = null;
+			if (item.exitStoreId() != null && !item.exitStoreId().equals(storeId)) {
+				exitStore = item.exitStoreId();
+				exitProduct = exitProduct(storeId, userId, exitStore, product.sku());
+			}
 			lines.add(new Order.Line(product.id(), product.name(), product.sku(), units, product.price(), lineTotal,
-					discount, product.cost()));
+					discount, product.cost(), exitStore, null, exitProduct));
 			total = total.add(lineTotal);
 		}
 		orders.saveLines(storeId, requestId, lines, total);
@@ -138,8 +151,8 @@ public class OrderService {
 		payments.onConfirm(order);
 		reports.freezeCommission(storeId, id);
 		for (var line : order.items()) {
-			inventory.move(storeId, line.productId(), userId, UUID.randomUUID(), MovementType.OUT,
-					BigDecimal.valueOf(line.quantity()), "Confirmacao do pedido " + id);
+			inventory.moveForOrder(line.exitStoreId(), line.exitProductId(), userId, UUID.randomUUID(), MovementType.OUT,
+					BigDecimal.valueOf(line.quantity()), reason("Confirmacao", id, storeId, line));
 		}
 		orders.confirm(storeId, id, userId, now());
 		return find(storeId, id, false);
@@ -164,12 +177,26 @@ public class OrderService {
 		if (order.summary().status() == Order.Status.CONFIRMED) {
 			// Match confirmation's lock order; any failed return rolls back the entire cancellation.
 			for (var line : order.items()) {
-				inventory.move(storeId, line.productId(), userId, UUID.randomUUID(), MovementType.IN,
-						BigDecimal.valueOf(line.quantity()), "Cancelamento do pedido " + id);
+				inventory.moveForOrder(line.exitStoreId(), line.exitProductId(), userId, UUID.randomUUID(), MovementType.IN,
+						BigDecimal.valueOf(line.quantity()), reason("Cancelamento", id, storeId, line));
 			}
 		}
 		orders.cancel(storeId, id, userId, now(), normalizedReason);
 		return find(storeId, id, false);
+	}
+
+	private UUID exitProduct(UUID storeId, String userId, UUID exitStore, String sku) {
+		var owner = company.companyOf(storeId, userId);
+		if (!owner.equals(stores.findOwnerId(exitStore).orElse(null))) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Loja de saida nao encontrada nesta empresa.");
+		}
+		return catalog.productIdBySku(exitStore, sku).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+				"O produto " + sku + " nao esta cadastrado na loja de saida."));
+	}
+
+	private static String reason(String action, UUID orderId, UUID saleStore, Order.Line line) {
+		String base = action + " do pedido " + orderId;
+		return line.exitStoreId().equals(saleStore) ? base : base + " (venda da loja " + saleStore + ")";
 	}
 
 	private void requireCustomerAndSalesperson(UUID storeId, String userId, SaleDetails sale) {
@@ -195,10 +222,12 @@ public class OrderService {
 				&& Objects.equals(summary.salespersonId(), sale.salespersonId())
 				&& summary.freight().compareTo(freight) == 0;
 		for (int i = 0; same && i < sorted.size(); i++) {
-			var line = previous.items().get(i);
 			var item = sorted.get(i);
-			same = line.productId().equals(item.productId()) && line.quantity() == item.quantity().intValueExact()
-					&& line.discount().compareTo(item.discount() == null ? BigDecimal.ZERO : item.discount()) == 0;
+			var line = previous.items().stream().filter(candidate -> candidate.productId().equals(item.productId()))
+					.findFirst().orElse(null);
+			same = line != null && line.quantity() == item.quantity().intValueExact()
+					&& line.discount().compareTo(item.discount() == null ? BigDecimal.ZERO : item.discount()) == 0
+					&& line.exitStoreId().equals(item.exitStoreId() == null ? summary.storeId() : item.exitStoreId());
 		}
 		return same;
 	}

@@ -47,6 +47,18 @@ public class InventoryService {
 			MovementType type, BigDecimal quantity, String reason) {
 		authorization.requireStockWriter(storeId, userId);
 		catalog.get(storeId, productId, userId);
+		return apply(storeId, productId, userId, requestId, type, quantity, reason);
+	}
+
+	/** Baixa/estorno de pedido, inclusive na loja de saida de outra loja da empresa; quem chama ja autorizou o pedido. */
+	@Transactional
+	public StockMovement moveForOrder(UUID storeId, UUID productId, String userId, UUID requestId,
+			MovementType type, BigDecimal quantity, String reason) {
+		return apply(storeId, productId, userId, requestId, type, quantity, reason);
+	}
+
+	private StockMovement apply(UUID storeId, UUID productId, String userId, UUID requestId,
+			MovementType type, BigDecimal quantity, String reason) {
 		String normalizedReason = reason == null ? "" : reason.strip();
 		if (requestId == null || type == null || quantity == null || quantity.signum() <= 0
 				|| quantity.scale() > 0 || quantity.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) > 0

@@ -88,6 +88,11 @@ public class CatalogService {
 	}
 
 	@Transactional(readOnly = true)
+	public java.util.Optional<UUID> productIdBySku(UUID storeId, String sku) {
+		return products.findIdBySku(storeId, sku);
+	}
+
+	@Transactional(readOnly = true)
 	public PageSlice<Product> list(UUID storeId, String userId, int page, int size) {
 		boolean seesCost = canSeeCost(authorization.requireMember(storeId, userId));
 		PageSlice.validate(page, size);

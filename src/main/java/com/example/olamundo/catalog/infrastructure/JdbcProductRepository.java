@@ -61,6 +61,12 @@ public class JdbcProductRepository implements ProductRepository {
 	}
 
 	@Override
+	public Optional<UUID> findIdBySku(UUID storeId, String sku) {
+		return jdbc.sql("SELECT id FROM catalog_products WHERE store_id = :storeId AND sku = :sku")
+				.param("storeId", storeId).param("sku", sku).query(UUID.class).optional();
+	}
+
+	@Override
 	public boolean update(Product product, long expectedVersion, String actorId) {
 		return jdbc.sql("""
 				UPDATE catalog_products SET name = :name, description = :description, price = :price, cost = :cost,

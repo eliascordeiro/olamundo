@@ -44,7 +44,7 @@ public class OrderController {
 	public Order create(Principal principal, @PathVariable UUID storeId, @Valid @RequestBody NewOrder request) {
 		return orders.create(storeId, accounts.currentUser(principal.getName()).id(), request.requestId(),
 				request.items().stream().map(item -> new OrderService.RequestedItem(item.productId(), item.quantity(),
-						item.discount())).toList(),
+						item.discount(), item.exitStoreId())).toList(),
 				new OrderService.SaleDetails(request.customerId(), request.salespersonId(), request.freight()));
 	}
 
@@ -85,6 +85,6 @@ public class OrderController {
 
 	public record NewItem(@NotNull UUID productId,
 			@NotNull @DecimalMin("1") @DecimalMax("2147483647") @Digits(integer = 10, fraction = 0) BigDecimal quantity,
-			@DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal discount) {
+			@DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal discount, UUID exitStoreId) {
 	}
 }

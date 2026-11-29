@@ -486,6 +486,21 @@ Migracao V17. Relatorios de vendas e comissao de vendedores.
   de uma loja sao definidas pela tela **Relatorios > Taxas de comissao**.
 - Fora: pagamento da comissao, comissao de montagem, metas e relatorio de contas a receber por periodo.
 
+## Etapa 11 - loja de saida por item
+
+Migracao V18. A venda e de uma loja, mas o estoque de cada item pode sair de **outra loja da mesma empresa** (ex.: deposito).
+
+- No POST `/orders`, cada item aceita `exitStoreId`. Ausente ou igual a propria loja = comportamento anterior. Preco, desconto,
+  custo e comissao seguem a **loja que vende**; so a baixa de estoque muda de loja.
+- O produto de saida e o de **mesmo SKU** na loja de saida (o catalogo e por loja). Loja de outra empresa, inexistente ou sem
+  o SKU retorna 400 na criacao do rascunho; o produto e a loja ficam gravados na linha.
+- **Confirmar** baixa o saldo da loja de saida e **cancelar** devolve a ela, tudo na mesma transacao: se qualquer item nao tiver
+  saldo (na propria loja ou no deposito), retorna 409 e nada e baixado. O historico da loja de saida registra o motivo com o
+  pedido e a loja da venda. O saldo da loja que vende nao muda para itens que saem de outra loja.
+- Permissao: quem cria/confirma o pedido e OWNER/MANAGER da loja **que vende**; nao precisa de vinculo com a loja de saida (a
+  regra e "qualquer loja da mesma empresa"). Os locks de saldo seguem a ordem (loja de saida, produto) para evitar deadlock.
+- Fora: transferencia entre lojas, reserva de saldo e saldo de outra loja na tela do catalogo (so o erro 409 informa a falta).
+
 ## Executar localmente
 
 Requisitos: JDK 21, PostgreSQL 17, MongoDB e Gradle Wrapper (incluido).
@@ -764,7 +779,8 @@ provisionamento de infraestrutura nao estao incluidos.
 8. **Entrega atual:** migracao V15, formas de pagamento, pagamentos multiplos por venda e contas a receber.
 9. **Entrega atual:** migracao V16, entregas e montagem.
 10. **Entrega atual:** migracao V17, comissao congelada na confirmacao e relatorios de vendas.
-11. **Proxima:** loja de saida por item, piloto em uma loja e, por fim, NF-e via arquivo TXT.
+11. **Entrega atual:** migracao V18, loja de saida por item.
+12. **Proxima:** piloto em uma loja e, por fim, NF-e via arquivo TXT.
 
 Cada etapa deve ser testada e aprovada no Railway antes de iniciar a seguinte.
 Ainda nao e uma plataforma de vendas completa nem liberacao para operacao financeira.

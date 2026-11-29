@@ -111,6 +111,14 @@ abstract class StoreApiTestSupport extends MongoIntegrationTest {
 
 	@AfterEach
 	void cleanupStoreData() {
+		// Linhas com loja de saida referenciam produtos de outra loja: remover todos os pedidos antes dos produtos.
+		for (UUID id : createdStores) {
+			jdbc.sql("DELETE FROM deliveries WHERE store_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM receivables WHERE store_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM sale_payments WHERE store_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM sales_order_lines WHERE store_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM sales_orders WHERE store_id = :id").param("id", id).update();
+		}
 		for (UUID id : createdStores) {
 			jdbc.sql("DELETE FROM deliveries WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM receivables WHERE store_id = :id").param("id", id).update();

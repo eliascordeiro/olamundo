@@ -468,6 +468,24 @@ Migracao V16. Entrega e montagem de pedidos **confirmados**.
 - Legado: `tools/legacy-import/murimel_assemblers.py` carrega os montadores (sem a senha do legado). Ainda sem tela de
   cadastro de montadores (use a API ou a carga). Fora: comissao de montagem, rota/frete por entrega e agenda por montador.
 
+## Etapa 10 - comissao e relatorios
+
+Migracao V17. Relatorios de vendas e comissao de vendedores.
+
+- **Comissao**: taxa da **loja para o grupo** (`store_group_commissions`), senao a taxa do **grupo** (`product_groups.commission`),
+  senao 0; produto sem grupo = 0. Incide sobre o valor da linha **ja com desconto** (sem frete). Ao **confirmar** o pedido,
+  taxa e valor sao **congelados** por linha: mudar a taxa depois nao altera vendas ja confirmadas. Vendas anteriores a V17
+  ficam sem comissao calculada. Cancelar o pedido o tira dos relatorios (so entram pedidos `CONFIRMED`).
+- **Taxas**: GET `/commission-rates` (grupo, taxa do grupo, taxa da loja, efetiva); POST `/commission-rates/{groupId}` com
+  `{"commission": 3.5}` define a da loja (0 a 100, ate 2 casas) e `null` volta a usar a do grupo. OWNER/MANAGER.
+- **Relatorios** (GET, `from` e `to` AAAA-MM-DD inclusivos, ate 366 dias, dias no fuso de Brasilia; valores como texto):
+  `/reports/by-day` (pedidos, itens, descontos, frete, total, custo, margem, comissao; `linesWithoutCost > 0` avisa que a
+  margem esta superestimada), `/reports/by-salesperson` (inclui "sem vendedor"), `/reports/payments` (total por forma de
+  pagamento) e `/reports/by-store` (todas as lojas da empresa; **somente OWNER**). Os demais: OWNER/MANAGER; STAFF recebe 403.
+- Legado: o dump atual traz `comissao_loja` **vazia**; as taxas por grupo ja foram importadas com os grupos. Taxas proprias
+  de uma loja sao definidas pela tela **Relatorios > Taxas de comissao**.
+- Fora: pagamento da comissao, comissao de montagem, metas e relatorio de contas a receber por periodo.
+
 ## Executar localmente
 
 Requisitos: JDK 21, PostgreSQL 17, MongoDB e Gradle Wrapper (incluido).
@@ -745,7 +763,8 @@ provisionamento de infraestrutura nao estao incluidos.
 7. **Entrega atual:** migracao V14, venda de balcao (cliente, vendedor, frete, desconto por item, custo congelado).
 8. **Entrega atual:** migracao V15, formas de pagamento, pagamentos multiplos por venda e contas a receber.
 9. **Entrega atual:** migracao V16, entregas e montagem.
-10. **Proxima:** comissao e relatorios, loja de saida por item, piloto em uma loja e, por fim, NF-e via arquivo TXT.
+10. **Entrega atual:** migracao V17, comissao congelada na confirmacao e relatorios de vendas.
+11. **Proxima:** loja de saida por item, piloto em uma loja e, por fim, NF-e via arquivo TXT.
 
 Cada etapa deve ser testada e aprovada no Railway antes de iniciar a seguinte.
 Ainda nao e uma plataforma de vendas completa nem liberacao para operacao financeira.

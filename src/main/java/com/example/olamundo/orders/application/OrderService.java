@@ -17,6 +17,7 @@ import com.example.olamundo.inventory.application.InventoryService;
 import com.example.olamundo.inventory.domain.StockMovement.MovementType;
 import com.example.olamundo.orders.domain.Order;
 import com.example.olamundo.payments.application.PaymentService;
+import com.example.olamundo.reports.application.ReportService;
 import com.example.olamundo.salespeople.application.SalespersonRepository;
 import com.example.olamundo.shared.PageSlice;
 import com.example.olamundo.stores.application.CompanyAccess;
@@ -39,10 +40,12 @@ public class OrderService {
 	private final SalespersonRepository salespeople;
 	private final PaymentService payments;
 	private final DeliveryService deliveries;
+	private final ReportService reports;
 
 	public OrderService(OrderRepository orders, CatalogService catalog, InventoryService inventory,
 			StoreAuthorization authorization, CompanyAccess company, CustomerRepository customers,
-			SalespersonRepository salespeople, PaymentService payments, DeliveryService deliveries) {
+			SalespersonRepository salespeople, PaymentService payments, DeliveryService deliveries,
+			ReportService reports) {
 		this.orders = orders;
 		this.catalog = catalog;
 		this.inventory = inventory;
@@ -52,6 +55,7 @@ public class OrderService {
 		this.salespeople = salespeople;
 		this.payments = payments;
 		this.deliveries = deliveries;
+		this.reports = reports;
 	}
 
 	/** `discount` e um valor em reais sobre a linha inteira; ausente vale zero. */
@@ -132,6 +136,7 @@ public class OrderService {
 		}
 		// Lock order first, then stock rows in canonical product order across every order.
 		payments.onConfirm(order);
+		reports.freezeCommission(storeId, id);
 		for (var line : order.items()) {
 			inventory.move(storeId, line.productId(), userId, UUID.randomUUID(), MovementType.OUT,
 					BigDecimal.valueOf(line.quantity()), "Confirmacao do pedido " + id);

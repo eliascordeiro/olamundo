@@ -31,7 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = {"app.api-docs.enabled=true", "springdoc.api-docs.enabled=true",
-				"springdoc.swagger-ui.enabled=true"})
+				"springdoc.swagger-ui.enabled=true", "app.auth.max-attempts-per-window=100000"})
 abstract class StoreApiTestSupport extends MongoIntegrationTest {
 	@LocalServerPort int port;
 	@Autowired ObjectMapper json;
@@ -117,6 +117,7 @@ abstract class StoreApiTestSupport extends MongoIntegrationTest {
 			jdbc.sql("DELETE FROM sales_orders WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM inventory_movements WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM inventory_balances WHERE store_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM catalog_price_changes WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM catalog_products WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM store_memberships WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM stores WHERE id = :id").param("id", id).update();

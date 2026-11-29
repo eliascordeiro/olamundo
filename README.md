@@ -392,6 +392,25 @@ espacos das extremidades, e fica preservado com ID do responsavel e instante.
 - Nao representa devolucao fisica de mercadoria, reembolso, nota fiscal ou
   operacao de gateway. Estes fluxos ainda precisam de regras proprias.
 
+## Etapa 6 - produto completo (edicao, custo e dados fiscais)
+
+Migracao V13. Prepara o catalogo para a venda de balcao (Etapa 7).
+
+- POST `/api/stores/{storeId}/products/{productId}` edita nome, descricao, preco,
+  custo, NCM, CFOP, grupo e subgrupo. Exige sessao, CSRF, OWNER/MANAGER e a
+  `version` lida; versao divergente retorna 409 sem gravar. SKU e loja sao imutaveis.
+- Cadastro (POST `/products`) aceita os mesmos campos opcionais.
+- NCM: 8 digitos (pontos aceitos e removidos). CFOP: 4 digitos iniciando de 1 a 7.
+  Custo: 0 a 9999999999,99 com ate 2 casas. Grupo/subgrupo precisam ser da empresa
+  da loja e o subgrupo do grupo informado (400 caso contrario).
+- **Custo e visivel apenas para OWNER/MANAGER**; STAFF recebe `cost: null`.
+- Toda mudanca de preco ou custo grava `catalog_price_changes` (valores antigo e
+  novo, responsavel e instante) na mesma transacao. GET
+  `/products/{productId}/price-history` lista as 50 ultimas (OWNER/MANAGER).
+- Pedidos ja confirmados nao mudam: guardam copia de nome e preco.
+- Legado: `tools/legacy-import/murimel_products_fiscal.py` preenche custo e NCM
+  dos produtos importados sem sobrescrever edicoes feitas no sistema novo.
+
 ## Executar localmente
 
 Requisitos: JDK 21, PostgreSQL 17, MongoDB e Gradle Wrapper (incluido).
@@ -662,10 +681,13 @@ provisionamento de infraestrutura nao estao incluidos.
    operacoes atomicas e idempotencia.
 4. **Pedidos:** migracao V4, pedidos internos com preco historico,
    rascunho, confirmacao atomica e idempotencia.
-5. **Entrega atual:** migracao V5, cancelamento integral auditado e estorno
+5. **Cancelamento:** migracao V5, cancelamento integral auditado e estorno
    atomico/idempotente de estoque.
-6. **Depois de validar a etapa 5:** definir ciclo financeiro, regras de
-   pagamento/reembolso e reservas antes de gateway, webhooks e reconciliacao.
+6. **Entrega atual:** migracao V13, edicao de produto com versao, custo restrito,
+   NCM/CFOP e historico de preco.
+7. **Proxima (venda de balcao):** evoluir o pedido com cliente, vendedor, desconto,
+   frete e loja de saida por item; depois pagamentos multiplos por venda, piloto
+   em uma loja, entrega/montagem, comissao e, por fim, NF-e via arquivo TXT.
 
 Cada etapa deve ser testada e aprovada no Railway antes de iniciar a seguinte.
 Ainda nao e uma plataforma de vendas completa nem liberacao para operacao financeira.

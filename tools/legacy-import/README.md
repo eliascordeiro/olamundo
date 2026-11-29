@@ -61,6 +61,12 @@ Decisoes: enderecos identicos ao endereco principal do cliente nao sao importado
 invalido (`---  -  -`) importa o endereco sem CEP; cliente inexistente/nao importado e descartado; condominio,
 bloco e apto viram o complemento (`Cond. X, Bl. Y, Ap. Z`). Ids deterministicos; idempotente.
 
+### 6) Custo, NCM e CFOP dos produtos (`murimel_products_fiscal.py`)
+Gera `carga_produtos_fiscal.sql` (+ `relatorio_produtos_fiscal.md`). **Depende da V13** e dos produtos ja carregados
+nas lojas da empresa. So preenche campos vazios (`COALESCE`), entao edicoes feitas no sistema novo sao preservadas.
+NCM vem de `codfab` (8 digitos); CFOP `0` do legado fica vazio; custo invalido fica vazio. Nao grava historico de
+preco (e o valor inicial). Idempotente.
+
 ### Como aplicar (teste local descartavel)
 ```bash
 docker run -d --name murimel-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55433:5432 postgres:17-alpine

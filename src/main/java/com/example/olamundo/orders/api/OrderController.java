@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/stores/{storeId}/orders")
-@Tag(name = "Pedidos", description = "Pedidos internos em BRL com cancelamento integral; sem pagamento, frete ou cliente.")
+@Tag(name = "Pedidos", description = "Pedidos e vendas de balcao em BRL com cliente e vendedor opcionais, frete, desconto por item e cancelamento integral; sem pagamento ou fiscal.")
 public class OrderController {
 	private final OrderService orders;
 	private final AuthService accounts;
@@ -43,7 +43,9 @@ public class OrderController {
 	@Operation(summary = "Criar rascunho com precos do catalogo; OWNER/MANAGER; requestId idempotente; retorna 200")
 	public Order create(Principal principal, @PathVariable UUID storeId, @Valid @RequestBody NewOrder request) {
 		return orders.create(storeId, accounts.currentUser(principal.getName()).id(), request.requestId(),
-				request.items().stream().map(item -> new OrderService.RequestedItem(item.productId(), item.quantity())).toList());
+				request.items().stream().map(item -> new OrderService.RequestedItem(item.productId(), item.quantity(),
+						item.discount())).toList(),
+				new OrderService.SaleDetails(request.customerId(), request.salespersonId(), request.freight()));
 	}
 
 	@GetMapping
@@ -76,11 +78,13 @@ public class OrderController {
 	public record Cancellation(@NotNull @Size(min = 2, max = 500) String reason) {
 	}
 
-	public record NewOrder(@NotNull UUID requestId,
+	public record NewOrder(@NotNull UUID requestId, UUID customerId, UUID salespersonId,
+			@DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal freight,
 			@NotNull @Size(min = 1, max = 50) List<@NotNull @Valid NewItem> items) {
 	}
 
 	public record NewItem(@NotNull UUID productId,
-			@NotNull @DecimalMin("1") @DecimalMax("2147483647") @Digits(integer = 10, fraction = 0) BigDecimal quantity) {
+			@NotNull @DecimalMin("1") @DecimalMax("2147483647") @Digits(integer = 10, fraction = 0) BigDecimal quantity,
+			@DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal discount) {
 	}
 }

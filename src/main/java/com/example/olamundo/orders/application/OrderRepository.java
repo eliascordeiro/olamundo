@@ -9,7 +9,8 @@ import java.util.UUID;
 import com.example.olamundo.orders.domain.Order;
 
 public interface OrderRepository {
-	boolean insertDraft(UUID storeId, UUID id, String userId, Instant createdAt);
+	boolean insertDraft(UUID storeId, UUID id, String userId, Instant createdAt, UUID customerId, UUID salespersonId,
+			BigDecimal freight);
 	void saveLines(UUID storeId, UUID id, List<Order.Line> items, BigDecimal total);
 	Optional<Order> find(UUID storeId, UUID id, boolean lock);
 	List<Order.Summary> list(UUID storeId, int limit, long offset);

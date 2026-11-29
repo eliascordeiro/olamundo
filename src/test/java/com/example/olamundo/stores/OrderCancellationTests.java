@@ -214,11 +214,12 @@ class OrderCancellationTests extends StoreApiTestSupport {
 				jdbc.sql("INSERT INTO " + schema + ".sales_order_lines VALUES (:store,:id,:product,'Snapshot','SKU',3,19.90,59.70)")
 						.param("store", store).param("id", id).param("product", product).update();
 			}
-			var before = jdbc.sql("SELECT * FROM " + schema + ".sales_order_lines ORDER BY order_id").query().listOfRows();
+			var snapshotColumns = "store_id, order_id, product_id, product_name, sku, quantity, unit_price, line_total";
+			var before = jdbc.sql("SELECT " + snapshotColumns + " FROM " + schema + ".sales_order_lines ORDER BY order_id").query().listOfRows();
 			var flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
 			flyway.migrate();
 			flyway.migrate();
-			assertThat(jdbc.sql("SELECT * FROM " + schema + ".sales_order_lines ORDER BY order_id").query().listOfRows()).isEqualTo(before);
+			assertThat(jdbc.sql("SELECT " + snapshotColumns + " FROM " + schema + ".sales_order_lines ORDER BY order_id").query().listOfRows()).isEqualTo(before);
 			assertThat(jdbc.sql("SELECT quantity FROM " + schema + ".inventory_balances").query(Integer.class).single()).isEqualTo(7);
 			assertThat(jdbc.sql("SELECT count(*) FROM " + schema + ".sales_orders WHERE cancelled_at IS NULL AND cancellation_reason IS NULL")
 					.query(Long.class).single()).isEqualTo(2);

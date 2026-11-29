@@ -7,14 +7,19 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.example.olamundo.catalog.application.CatalogService;
+import com.example.olamundo.customers.application.CustomerRepository;
 import com.example.olamundo.inventory.application.InventoryService;
 import com.example.olamundo.inventory.domain.StockMovement.MovementType;
 import com.example.olamundo.orders.domain.Order;
+import com.example.olamundo.salespeople.application.SalespersonRepository;
 import com.example.olamundo.shared.PageSlice;
+import com.example.olamundo.stores.application.CompanyAccess;
 import com.example.olamundo.stores.application.StoreAuthorization;
+import com.example.olamundo.stores.domain.StoreRole;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,47 +27,72 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class OrderService {
+	private static final BigDecimal MAX_MONEY = new BigDecimal("9999999999.99");
 	private final OrderRepository orders;
 	private final CatalogService catalog;
 	private final InventoryService inventory;
 	private final StoreAuthorization authorization;
+	private final CompanyAccess company;
+	private final CustomerRepository customers;
+	private final SalespersonRepository salespeople;
 
 	public OrderService(OrderRepository orders, CatalogService catalog, InventoryService inventory,
-			StoreAuthorization authorization) {
+			StoreAuthorization authorization, CompanyAccess company, CustomerRepository customers,
+			SalespersonRepository salespeople) {
 		this.orders = orders;
 		this.catalog = catalog;
 		this.inventory = inventory;
 		this.authorization = authorization;
+		this.company = company;
+		this.customers = customers;
+		this.salespeople = salespeople;
 	}
 
-	public record RequestedItem(UUID productId, BigDecimal quantity) {
+	/** `discount` e um valor em reais sobre a linha inteira; ausente vale zero. */
+	public record RequestedItem(UUID productId, BigDecimal quantity, BigDecimal discount) {
+		public RequestedItem(UUID productId, BigDecimal quantity) {
+			this(productId, quantity, null);
+		}
+	}
+
+	/** Cliente e vendedor sao opcionais (consumidor final); frete ausente vale zero. */
+	public record SaleDetails(UUID customerId, UUID salespersonId, BigDecimal freight) {
+		public static final SaleDetails NONE = new SaleDetails(null, null, null);
 	}
 
 	@Transactional
 	public Order create(UUID storeId, String userId, UUID requestId, List<RequestedItem> requested) {
+		return create(storeId, userId, requestId, requested, SaleDetails.NONE);
+	}
+
+	@Transactional
+	public Order create(UUID storeId, String userId, UUID requestId, List<RequestedItem> requested, SaleDetails details) {
 		authorization.requireOrderWriter(storeId, userId);
 		validate(requestId, requested);
+		var sale = details == null ? SaleDetails.NONE : details;
+		BigDecimal freight = freight(sale.freight());
 		var sorted = requested.stream().sorted(Comparator.comparing(item -> item.productId().toString())).toList();
-		boolean inserted = orders.insertDraft(storeId, requestId, userId, now());
+		requireCustomerAndSalesperson(storeId, userId, sale);
+		boolean inserted = orders.insertDraft(storeId, requestId, userId, now(), sale.customerId(),
+				sale.salespersonId(), freight);
 		if (!inserted) {
 			var previous = find(storeId, requestId, false);
-			boolean same = previous.summary().createdBy().equals(userId) && previous.items().size() == sorted.size();
-			for (int i = 0; same && i < sorted.size(); i++) {
-				same = previous.items().get(i).productId().equals(sorted.get(i).productId())
-						&& previous.items().get(i).quantity() == sorted.get(i).quantity().intValueExact();
-			}
-			if (!same) {
-				throw new ResponseStatusException(HttpStatus.CONFLICT, "Identificador de pedido ja usado com outros itens ou responsavel.");
+			if (!sameRequest(previous, userId, sorted, sale, freight)) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT,
+						"Identificador de pedido ja usado com outros dados, itens ou responsavel.");
 			}
 			return previous;
 		}
 		var lines = new ArrayList<Order.Line>();
-		BigDecimal total = new BigDecimal("0.00");
+		BigDecimal total = freight;
 		for (var item : sorted) {
 			var product = catalog.get(storeId, item.productId(), userId);
 			int units = item.quantity().intValueExact();
-			var lineTotal = product.price().multiply(BigDecimal.valueOf(units));
-			lines.add(new Order.Line(product.id(), product.name(), product.sku(), units, product.price(), lineTotal));
+			var gross = product.price().multiply(BigDecimal.valueOf(units));
+			var discount = discount(item.discount(), gross);
+			var lineTotal = gross.subtract(discount);
+			lines.add(new Order.Line(product.id(), product.name(), product.sku(), units, product.price(), lineTotal,
+					discount, product.cost()));
 			total = total.add(lineTotal);
 		}
 		orders.saveLines(storeId, requestId, lines, total);
@@ -71,8 +101,12 @@ public class OrderService {
 
 	@Transactional(readOnly = true)
 	public Order get(UUID storeId, UUID id, String userId) {
-		authorization.requireMember(storeId, userId);
-		return find(storeId, id, false);
+		var role = authorization.requireMember(storeId, userId);
+		var order = find(storeId, id, false);
+		if (role == StoreRole.OWNER || role == StoreRole.MANAGER) {
+			return order;
+		}
+		return new Order(order.summary(), order.items().stream().map(Order.Line::withoutCost).toList());
 	}
 
 	@Transactional(readOnly = true)
@@ -122,6 +156,54 @@ public class OrderService {
 		}
 		orders.cancel(storeId, id, userId, now(), normalizedReason);
 		return find(storeId, id, false);
+	}
+
+	private void requireCustomerAndSalesperson(UUID storeId, String userId, SaleDetails sale) {
+		if (sale.customerId() != null) {
+			UUID ownerId = company.companyOf(storeId, userId);
+			if (customers.find(ownerId, sale.customerId()).isEmpty()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cliente nao encontrado nesta empresa.");
+			}
+		}
+		if (sale.salespersonId() != null) {
+			var seller = salespeople.find(storeId, sale.salespersonId());
+			if (seller.isEmpty() || !seller.get().active()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendedor nao encontrado ou inativo nesta loja.");
+			}
+		}
+	}
+
+	private static boolean sameRequest(Order previous, String userId, List<RequestedItem> sorted, SaleDetails sale,
+			BigDecimal freight) {
+		var summary = previous.summary();
+		boolean same = summary.createdBy().equals(userId) && previous.items().size() == sorted.size()
+				&& Objects.equals(summary.customerId(), sale.customerId())
+				&& Objects.equals(summary.salespersonId(), sale.salespersonId())
+				&& summary.freight().compareTo(freight) == 0;
+		for (int i = 0; same && i < sorted.size(); i++) {
+			var line = previous.items().get(i);
+			var item = sorted.get(i);
+			same = line.productId().equals(item.productId()) && line.quantity() == item.quantity().intValueExact()
+					&& line.discount().compareTo(item.discount() == null ? BigDecimal.ZERO : item.discount()) == 0;
+		}
+		return same;
+	}
+
+	private static BigDecimal freight(BigDecimal value) {
+		if (value == null) return BigDecimal.ZERO.setScale(2);
+		if (value.signum() < 0 || value.compareTo(MAX_MONEY) > 0 || value.scale() > 2) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Frete deve estar entre 0 e 9999999999,99, com ate duas casas decimais.");
+		}
+		return value.setScale(2);
+	}
+
+	private static BigDecimal discount(BigDecimal value, BigDecimal gross) {
+		if (value == null) return BigDecimal.ZERO.setScale(2);
+		if (value.signum() < 0 || value.scale() > 2 || value.compareTo(gross) > 0) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Desconto deve ser de 0 ate o valor da linha, com ate duas casas decimais.");
+		}
+		return value.setScale(2);
 	}
 
 	private Order find(UUID storeId, UUID id, boolean lock) {

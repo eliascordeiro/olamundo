@@ -16,6 +16,14 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class JdbcOrderRepository implements OrderRepository {
+	private static final String SELECT = """
+			SELECT o.*, c.name AS customer_name, s.name AS salesperson_name,
+			    (SELECT COALESCE(SUM(l.discount), 0) FROM sales_order_lines l
+			     WHERE l.store_id = o.store_id AND l.order_id = o.id) AS discount_total
+			FROM sales_orders o
+			LEFT JOIN customers c ON c.id = o.customer_id
+			LEFT JOIN salespeople s ON s.store_id = o.store_id AND s.id = o.salesperson_id
+			""";
 	private final JdbcClient jdbc;
 
 	public JdbcOrderRepository(JdbcClient jdbc) {
@@ -23,13 +31,16 @@ public class JdbcOrderRepository implements OrderRepository {
 	}
 
 	@Override
-	public boolean insertDraft(UUID storeId, UUID id, String userId, Instant createdAt) {
+	public boolean insertDraft(UUID storeId, UUID id, String userId, Instant createdAt, UUID customerId,
+			UUID salespersonId, BigDecimal freight) {
 		return jdbc.sql("""
-				INSERT INTO sales_orders (store_id, id, status, currency, total, created_by, created_at)
-				VALUES (:store, :id, 'DRAFT', 'BRL', 0, :user, :created)
+				INSERT INTO sales_orders (store_id, id, status, currency, total, created_by, created_at,
+				    customer_id, salesperson_id, freight)
+				VALUES (:store, :id, 'DRAFT', 'BRL', :freight, :user, :created, :customer, :salesperson, :freight)
 				ON CONFLICT (store_id, id) DO NOTHING
 				""").param("store", storeId).param("id", id).param("user", userId)
-				.param("created", Timestamp.from(createdAt)).update() == 1;
+				.param("created", Timestamp.from(createdAt)).param("customer", customerId)
+				.param("salesperson", salespersonId).param("freight", freight).update() == 1;
 	}
 
 	@Override
@@ -37,11 +48,12 @@ public class JdbcOrderRepository implements OrderRepository {
 		for (var line : items) {
 			jdbc.sql("""
 					INSERT INTO sales_order_lines
-					(store_id, order_id, product_id, product_name, sku, quantity, unit_price, line_total)
-					VALUES (:store, :order, :product, :name, :sku, :quantity, :price, :total)
+					(store_id, order_id, product_id, product_name, sku, quantity, unit_price, line_total, discount, unit_cost)
+					VALUES (:store, :order, :product, :name, :sku, :quantity, :price, :total, :discount, :cost)
 					""").param("store", storeId).param("order", id).param("product", line.productId())
 					.param("name", line.productName()).param("sku", line.sku()).param("quantity", line.quantity())
-					.param("price", line.unitPrice()).param("total", line.lineTotal()).update();
+					.param("price", line.unitPrice()).param("total", line.lineTotal())
+					.param("discount", line.discount()).param("cost", line.unitCost()).update();
 		}
 		requireOne(jdbc.sql("UPDATE sales_orders SET total = :total WHERE store_id = :store AND id = :id AND status = 'DRAFT'")
 				.param("total", total).param("store", storeId).param("id", id).update());
@@ -49,7 +61,7 @@ public class JdbcOrderRepository implements OrderRepository {
 
 	@Override
 	public Optional<Order> find(UUID storeId, UUID id, boolean lock) {
-		var header = jdbc.sql("SELECT * FROM sales_orders WHERE store_id = :store AND id = :id" + (lock ? " FOR UPDATE" : ""))
+		var header = jdbc.sql(SELECT + "WHERE o.store_id = :store AND o.id = :id" + (lock ? " FOR UPDATE OF o" : ""))
 				.param("store", storeId).param("id", id).query((row, index) -> summary(row)).optional();
 		return header.map(summary -> {
 			var items = jdbc.sql("""
@@ -57,15 +69,16 @@ public class JdbcOrderRepository implements OrderRepository {
 					""").param("store", storeId).param("id", id).query((row, index) ->
 					new Order.Line(row.getObject("product_id", UUID.class), row.getString("product_name"),
 							row.getString("sku"), row.getInt("quantity"), row.getBigDecimal("unit_price"),
-							row.getBigDecimal("line_total"))).list();
+							row.getBigDecimal("line_total"), row.getBigDecimal("discount"),
+							row.getBigDecimal("unit_cost"))).list();
 			return new Order(summary, items);
 		});
 	}
 
 	@Override
 	public List<Order.Summary> list(UUID storeId, int limit, long offset) {
-		return jdbc.sql("""
-				SELECT * FROM sales_orders WHERE store_id = :store ORDER BY created_at DESC, id DESC
+		return jdbc.sql(SELECT + """
+				WHERE o.store_id = :store ORDER BY o.created_at DESC, o.id DESC
 				LIMIT :limit OFFSET :offset
 				""").param("store", storeId).param("limit", limit).param("offset", offset)
 				.query((row, index) -> summary(row)).list();
@@ -101,6 +114,9 @@ public class JdbcOrderRepository implements OrderRepository {
 				Order.Status.valueOf(row.getString("status")), row.getString("currency"), row.getBigDecimal("total"),
 				row.getString("created_by"), row.getTimestamp("created_at").toInstant(), row.getString("confirmed_by"),
 				confirmed == null ? null : confirmed.toInstant(), row.getString("cancelled_by"),
-				cancelled == null ? null : cancelled.toInstant(), row.getString("cancellation_reason"));
+				cancelled == null ? null : cancelled.toInstant(), row.getString("cancellation_reason"),
+				row.getObject("customer_id", UUID.class), row.getString("customer_name"),
+				row.getObject("salesperson_id", UUID.class), row.getString("salesperson_name"),
+				row.getBigDecimal("freight"), row.getBigDecimal("discount_total"));
 	}
 }

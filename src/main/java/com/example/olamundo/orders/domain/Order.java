@@ -10,14 +10,24 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 public record Order(Summary summary, List<Line> items) {
 	public enum Status { DRAFT, CONFIRMED, CANCELLED }
 
+	/** `total` = soma das linhas (ja com desconto) + frete. */
 	public record Summary(UUID id, UUID storeId, Status status, String currency,
 			@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal total,
 			String createdBy, Instant createdAt, String confirmedBy, Instant confirmedAt,
-			String cancelledBy, Instant cancelledAt, String cancellationReason) {
+			String cancelledBy, Instant cancelledAt, String cancellationReason,
+			UUID customerId, String customerName, UUID salespersonId, String salespersonName,
+			@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal freight,
+			@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal discount) {
 	}
 
+	/** `unitCost` e restrito a OWNER e MANAGER. */
 	public record Line(UUID productId, String productName, String sku, int quantity,
 			@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal unitPrice,
-			@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal lineTotal) {
+			@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal lineTotal,
+			@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal discount,
+			@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal unitCost) {
+		public Line withoutCost() {
+			return new Line(productId, productName, sku, quantity, unitPrice, lineTotal, discount, null);
+		}
 	}
 }

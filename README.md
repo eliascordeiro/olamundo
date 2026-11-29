@@ -411,6 +411,21 @@ Migracao V13. Prepara o catalogo para a venda de balcao (Etapa 7).
 - Legado: `tools/legacy-import/murimel_products_fiscal.py` preenche custo e NCM
   dos produtos importados sem sobrescrever edicoes feitas no sistema novo.
 
+## Etapa 7 - venda de balcao (cliente, vendedor, frete e desconto)
+
+Migracao V14. O pedido passa a representar a venda de balcao; continua **sem pagamento, caixa ou fiscal**.
+
+- POST `/api/stores/{storeId}/orders` aceita, alem de `requestId` e `items`: `customerId` (cliente da empresa da
+  loja), `salespersonId` (vendedor **ativo** da loja) e `freight` (reais, ate 2 casas). Todos opcionais: sem cliente
+  e consumidor final. Cada item aceita `discount` em reais sobre a linha inteira (de 0 ate o valor da linha).
+- `total` = soma das linhas (ja com desconto) + frete. O servidor calcula tudo; precos vem do catalogo.
+- Cada linha congela `unitCost` (custo do produto no momento) para calcular margem depois. **So OWNER/MANAGER veem o
+  custo**; STAFF recebe `unitCost: null`.
+- Reenvio com o mesmo `requestId` retorna o mesmo pedido; mudar cliente, vendedor, frete, descontos ou itens
+  retorna 409. Cliente de outra empresa, vendedor de outra loja/inativo, frete ou desconto invalidos retornam 400.
+- Confirmacao e cancelamento nao mudam (baixa/estorno de estoque atomicos).
+- Ainda fora: loja de saida por item (estoque em outra loja), pagamentos, entrega/montagem, comissao e fiscal.
+
 ## Executar localmente
 
 Requisitos: JDK 21, PostgreSQL 17, MongoDB e Gradle Wrapper (incluido).
@@ -685,9 +700,9 @@ provisionamento de infraestrutura nao estao incluidos.
    atomico/idempotente de estoque.
 6. **Entrega atual:** migracao V13, edicao de produto com versao, custo restrito,
    NCM/CFOP e historico de preco.
-7. **Proxima (venda de balcao):** evoluir o pedido com cliente, vendedor, desconto,
-   frete e loja de saida por item; depois pagamentos multiplos por venda, piloto
-   em uma loja, entrega/montagem, comissao e, por fim, NF-e via arquivo TXT.
+7. **Entrega atual:** migracao V14, venda de balcao (cliente, vendedor, frete, desconto por item, custo congelado).
+8. **Proxima:** pagamentos multiplos por venda (formas e financeiras), piloto em uma loja,
+   loja de saida por item, entrega/montagem, comissao e, por fim, NF-e via arquivo TXT.
 
 Cada etapa deve ser testada e aprovada no Railway antes de iniciar a seguinte.
 Ainda nao e uma plataforma de vendas completa nem liberacao para operacao financeira.

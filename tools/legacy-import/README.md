@@ -78,6 +78,20 @@ Gera `carga_montadores.sql` (+ `relatorio_montadores.md`, `montadores_descartado
 (ignorando maiusculas) ou curto e descartado; telefone fora do padrao fica vazio; a **senha do legado nunca e lida**.
 Idempotente; codigos antigos rastreados em `legacy_codes`.
 
+### 9) Contagem de estoque da virada do piloto (`murimel_pilot_count.py`)
+Duas etapas, sem conectar a banco. `sheet` gera `contagem_<rotulo>.csv` (separador `;`, abre no Excel) com os produtos das
+lojas escolhidas, o saldo do legado como referencia e a coluna `contado` em branco; `apply` le a planilha preenchida e gera
+`carga_contagem_<rotulo>.sql`, que leva cada saldo ao valor contado com **um movimento de ajuste** ("Contagem de virada <rotulo>").
+`contado` em branco e ignorado; valor negativo ou nao inteiro e rejeitado e listado. **Idempotente por (loja, SKU, rotulo):**
+repetir o mesmo arquivo nao reajusta o saldo, entao nunca desfaz vendas feitas depois da virada. O SQL termina com um resumo
+(`linhas_contadas`, `ajustes_aplicados`, `sku_inexistente_na_loja`): SKU inexistente e produto ainda nao cadastrado na loja
+(cadastre e rode com outro rotulo). Exemplo para a Fazenda e o deposito (codigos legados 3 e 2):
+```bash
+python3 tools/legacy-import/murimel_pilot_count.py sheet "../murimel_atual 20261029 1924.sql" --label virada-fazenda --stores 2 3 --out ../legacy-import-out
+python3 tools/legacy-import/murimel_pilot_count.py apply ../legacy-import-out/contagem_virada-fazenda.csv --label virada-fazenda --out ../legacy-import-out
+```
+Conferencia previa do ambiente (somente leitura): `psql "$DATABASE_URL" -f tools/pilot/preflight.sql`.
+
 ### Como aplicar (teste local descartavel)
 ```bash
 docker run -d --name murimel-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55433:5432 postgres:17-alpine

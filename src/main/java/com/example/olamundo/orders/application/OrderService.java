@@ -15,6 +15,7 @@ import com.example.olamundo.customers.application.CustomerRepository;
 import com.example.olamundo.inventory.application.InventoryService;
 import com.example.olamundo.inventory.domain.StockMovement.MovementType;
 import com.example.olamundo.orders.domain.Order;
+import com.example.olamundo.payments.application.PaymentService;
 import com.example.olamundo.salespeople.application.SalespersonRepository;
 import com.example.olamundo.shared.PageSlice;
 import com.example.olamundo.stores.application.CompanyAccess;
@@ -35,10 +36,11 @@ public class OrderService {
 	private final CompanyAccess company;
 	private final CustomerRepository customers;
 	private final SalespersonRepository salespeople;
+	private final PaymentService payments;
 
 	public OrderService(OrderRepository orders, CatalogService catalog, InventoryService inventory,
 			StoreAuthorization authorization, CompanyAccess company, CustomerRepository customers,
-			SalespersonRepository salespeople) {
+			SalespersonRepository salespeople, PaymentService payments) {
 		this.orders = orders;
 		this.catalog = catalog;
 		this.inventory = inventory;
@@ -46,6 +48,7 @@ public class OrderService {
 		this.company = company;
 		this.customers = customers;
 		this.salespeople = salespeople;
+		this.payments = payments;
 	}
 
 	/** `discount` e um valor em reais sobre a linha inteira; ausente vale zero. */
@@ -125,6 +128,7 @@ public class OrderService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Pedido cancelado nao pode ser confirmado.");
 		}
 		// Lock order first, then stock rows in canonical product order across every order.
+		payments.onConfirm(order);
 		for (var line : order.items()) {
 			inventory.move(storeId, line.productId(), userId, UUID.randomUUID(), MovementType.OUT,
 					BigDecimal.valueOf(line.quantity()), "Confirmacao do pedido " + id);
@@ -147,6 +151,7 @@ public class OrderService {
 			}
 			return order;
 		}
+		payments.onCancel(storeId, id);
 		if (order.summary().status() == Order.Status.CONFIRMED) {
 			// Match confirmation's lock order; any failed return rolls back the entire cancellation.
 			for (var line : order.items()) {

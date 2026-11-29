@@ -67,6 +67,12 @@ nas lojas da empresa. So preenche campos vazios (`COALESCE`), entao edicoes feit
 NCM vem de `codfab` (8 digitos); CFOP `0` do legado fica vazio; custo invalido fica vazio. Nao grava historico de
 preco (e o valor inicial). Idempotente.
 
+### 7) Formas de pagamento (`murimel_payments.py`)
+Gera `carga_formas_pagamento.sql` (+ `relatorio_formas_pagamento.md`, `formas_pagamento_descartadas.csv`). **Depende da V15.**
+As 23 modalidades do legado viram formas de pagamento da empresa; o **tipo e as parcelas maximas sao inferidos pelo nome**
+(carne/cheque Murimel = contas a receber; Losango/Santander/Omni/Credipar/Simec = financeira; a vista/debito/PIX/transferencia
+= imediato; o resto = cartao). Revise o relatorio antes de aplicar. Idempotente; codigos antigos rastreados em `legacy_codes`.
+
 ### Como aplicar (teste local descartavel)
 ```bash
 docker run -d --name murimel-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55433:5432 postgres:17-alpine

@@ -426,6 +426,29 @@ Migracao V14. O pedido passa a representar a venda de balcao; continua **sem pag
 - Confirmacao e cancelamento nao mudam (baixa/estorno de estoque atomicos).
 - Ainda fora: loja de saida por item (estoque em outra loja), pagamentos, entrega/montagem, comissao e fiscal.
 
+## Etapa 8 - pagamentos e contas a receber
+
+Migracao V15. Carne e cheque proprios da loja viram **contas a receber** controladas pelo sistema.
+
+- **Formas de pagamento** sao da empresa (`/api/stores/{storeId}/payment-methods`): qualquer membro lista; OWNER/MANAGER
+  cadastram (`requestId` idempotente) e editam/inativam com `version`. Tipos: `IMMEDIATE` (a vista, PIX, debito),
+  `CARD` (maquininha), `FINANCER` (financeira externa: guarda proposta/autorizacao) e `RECEIVABLE` (carne/cheque
+  proprio, gera contas a receber). A vista aceita 1 parcela; demais de 1 a 60.
+- **Pagamentos do pedido**: POST `/orders/{orderId}/payments` com `{"payments":[{methodId, amount, installments,
+  firstDueDate, proposal, authorizationCode}]}` **substitui** todos os pagamentos do rascunho (lista vazia limpa);
+  a soma nao pode exceder o total. `RECEIVABLE` exige cliente no pedido e `firstDueDate`. GET lista.
+- **Confirmar** o pedido valida que a soma dos pagamentos **fecha com o total** (senao 409, sem baixar estoque) e gera
+  uma parcela por mes a partir do primeiro vencimento; os centavos que sobram ficam nas primeiras parcelas. Pedido sem
+  nenhum pagamento registrado continua podendo ser confirmado (o recebimento simplesmente nao e controlado).
+- **Contas a receber**: GET `/receivables` (situacao, cliente, pedido, vencimento) para qualquer membro; POST
+  `/receivables/{id}/pay` com `{version, paidAmount?}` da baixa (OWNER/MANAGER). Repetir a baixa com o mesmo valor
+  retorna 200; outro valor ou parcela cancelada retorna 409.
+- **Cancelar** o pedido cancela as parcelas em aberto; se **alguma ja foi recebida**, o cancelamento e recusado (409)
+  e nada muda (estoque inclusive) ate o estorno ser resolvido com o cliente.
+- Legado: `tools/legacy-import/murimel_payments.py` carrega as 23 modalidades; o tipo e inferido pelo nome e deve ser
+  revisado em `relatorio_formas_pagamento.md`. Ainda sem tela de cadastro de formas (use a API).
+- Ainda fora: recebimento parcial, juros/multa automaticos, cheque devolvido, caixa e fiscal.
+
 ## Executar localmente
 
 Requisitos: JDK 21, PostgreSQL 17, MongoDB e Gradle Wrapper (incluido).
@@ -701,8 +724,8 @@ provisionamento de infraestrutura nao estao incluidos.
 6. **Entrega atual:** migracao V13, edicao de produto com versao, custo restrito,
    NCM/CFOP e historico de preco.
 7. **Entrega atual:** migracao V14, venda de balcao (cliente, vendedor, frete, desconto por item, custo congelado).
-8. **Proxima:** pagamentos multiplos por venda (formas e financeiras), piloto em uma loja,
-   loja de saida por item, entrega/montagem, comissao e, por fim, NF-e via arquivo TXT.
+8. **Entrega atual:** migracao V15, formas de pagamento, pagamentos multiplos por venda e contas a receber.
+9. **Proxima:** piloto em uma loja, loja de saida por item, entrega/montagem, comissao e, por fim, NF-e via arquivo TXT.
 
 Cada etapa deve ser testada e aprovada no Railway antes de iniciar a seguinte.
 Ainda nao e uma plataforma de vendas completa nem liberacao para operacao financeira.

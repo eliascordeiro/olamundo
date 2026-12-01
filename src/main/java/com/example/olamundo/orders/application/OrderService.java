@@ -84,9 +84,9 @@ public class OrderService {
 
 	@Transactional
 	public Order create(UUID storeId, String userId, UUID requestId, List<RequestedItem> requested, SaleDetails details) {
-		authorization.requireOrderWriter(storeId, userId);
+		var role = authorization.requireMember(storeId, userId);
 		validate(requestId, requested);
-		var sale = details == null ? SaleDetails.NONE : details;
+		var sale = ownSeller(storeId, userId, role, details == null ? SaleDetails.NONE : details);
 		BigDecimal freight = freight(sale.freight());
 		var sorted = requested.stream().sorted(Comparator.comparing(item -> item.productId().toString())).toList();
 		requireCustomerAndSalesperson(storeId, userId, sale);
@@ -98,12 +98,12 @@ public class OrderService {
 				throw new ResponseStatusException(HttpStatus.CONFLICT,
 						"Identificador de pedido ja usado com outros dados, itens ou responsavel.");
 			}
-			return previous;
+			return view(role, previous);
 		}
 		var lines = new ArrayList<Order.Line>();
 		BigDecimal total = freight;
 		for (var item : sorted) {
-			var product = catalog.get(storeId, item.productId(), userId);
+			var product = catalog.getForOrder(storeId, item.productId());
 			int units = item.quantity().intValueExact();
 			var gross = product.price().multiply(BigDecimal.valueOf(units));
 			var discount = discount(item.discount(), gross);
@@ -119,7 +119,23 @@ public class OrderService {
 			total = total.add(lineTotal);
 		}
 		orders.saveLines(storeId, requestId, lines, total);
-		return find(storeId, requestId, false);
+		return view(role, find(storeId, requestId, false));
+	}
+
+	/** Colaborador vende em seu proprio nome: o vendedor e o cadastro ligado a sua conta (ou nenhum). */
+	private SaleDetails ownSeller(UUID storeId, String userId, StoreRole role, SaleDetails sale) {
+		if (role != StoreRole.STAFF) return sale;
+		UUID own = salespeople.findByUser(storeId, userId).filter(seller -> seller.active()).map(seller -> seller.id())
+				.orElse(null);
+		if (sale.salespersonId() != null && !sale.salespersonId().equals(own)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Colaborador so pode lancar vendas em seu proprio nome.");
+		}
+		return new SaleDetails(sale.customerId(), own, sale.freight());
+	}
+
+	private static Order view(StoreRole role, Order order) {
+		if (role == StoreRole.OWNER || role == StoreRole.MANAGER) return order;
+		return new Order(order.summary(), order.items().stream().map(Order.Line::withoutCost).toList());
 	}
 
 	@Transactional(readOnly = true)

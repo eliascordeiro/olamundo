@@ -101,6 +101,12 @@ public class CatalogService {
 		return PageSlice.from(rows, page, size);
 	}
 
+	/** Produto completo (com custo) para congelar o pedido; quem chama ja autorizou a venda. */
+	@Transactional(readOnly = true)
+	public Product getForOrder(UUID storeId, UUID productId) {
+		return products.find(storeId, productId).orElseThrow(CatalogService::notFound);
+	}
+
 	@Transactional(readOnly = true)
 	public Product get(UUID storeId, UUID productId, String userId) {
 		boolean seesCost = canSeeCost(authorization.requireMember(storeId, userId));

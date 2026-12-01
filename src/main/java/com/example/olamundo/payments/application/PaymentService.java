@@ -102,9 +102,13 @@ public class PaymentService {
 	/** Substitui todos os pagamentos do rascunho; lista vazia limpa. */
 	@Transactional
 	public List<SalePayment> replace(UUID storeId, UUID orderId, String userId, List<PaymentInput> inputs) {
-		authorization.requireOrderWriter(storeId, userId);
+		var role = authorization.requireMember(storeId, userId);
 		UUID ownerId = company.companyOf(storeId, userId);
 		var order = orders.find(storeId, orderId, true).orElseThrow(PaymentService::orderNotFound);
+		if (role == com.example.olamundo.stores.domain.StoreRole.STAFF && !order.summary().createdBy().equals(userId)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"Somente OWNER, MANAGER ou quem criou o pedido pode alterar os pagamentos.");
+		}
 		if (order.summary().status() != Order.Status.DRAFT) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Pagamentos so podem ser alterados em rascunho.");
 		}

@@ -30,6 +30,12 @@ public class SalespersonService {
 	}
 
 	@Transactional(readOnly = true)
+	public java.util.List<Salesperson> activeSellers(UUID storeId, String actorId) {
+		authorization.requireWriter(storeId, actorId, "Somente OWNER ou MANAGER pode escolher o vendedor da venda.");
+		return salespeople.list(storeId, 500, 0).stream().filter(Salesperson::active).toList();
+	}
+
+	@Transactional(readOnly = true)
 	public PageSlice<Salesperson> list(UUID storeId, String actorId, int page, int size) {
 		authorization.requireOwner(storeId, actorId);
 		PageSlice.validate(page, size);

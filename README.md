@@ -814,3 +814,10 @@ Cancelamento cobre rascunho sem estoque, estorno integral do confirmado,
 auditoria, motivo e reenvios, autorizacao/CSRF, isolamento, rollback por estouro
 de saldo, cancelamentos concorrentes, disputa confirmacao/cancelamento e
 migracao V4 para V5 com snapshots/saldos/auditoria preservados.
+
+## Colaboradores (STAFF) criam pedidos
+
+- STAFF cria rascunhos de pedido e registra pagamentos nos rascunhos que ele mesmo criou; nao ve custo.
+- O vendedor do pedido e forcado ao vendedor vinculado ao usuario; OWNER/MANAGER escolhem entre os vendedores ativos via `GET /api/stores/{storeId}/sellers`.
+- Confirmar e cancelar pedidos continua restrito a OWNER/MANAGER.
+- A emissao de NF-e permanece no sistema legado durante o piloto (Etapa 12 geraria o TXT para o emissor).

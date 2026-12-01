@@ -53,6 +53,16 @@ public class SalespersonController {
 		this.rateLimiter = rateLimiter;
 	}
 
+	@GetMapping("/stores/{storeId}/sellers")
+	@Operation(summary = "Vendedores ativos (id e nome) para escolher na venda; OWNER ou MANAGER")
+	public java.util.List<SellerOption> sellers(Principal principal, @PathVariable UUID storeId) {
+		return salespeople.activeSellers(storeId, userId(principal)).stream()
+				.map(seller -> new SellerOption(seller.id(), seller.name())).toList();
+	}
+
+	public record SellerOption(UUID id, String name) {
+	}
+
 	@GetMapping("/stores/{storeId}/salespeople")
 	@Operation(summary = "Listar vendedores ativos e inativos da loja; somente OWNER")
 	public PageSlice<SalespersonView> list(Principal principal, @PathVariable UUID storeId,

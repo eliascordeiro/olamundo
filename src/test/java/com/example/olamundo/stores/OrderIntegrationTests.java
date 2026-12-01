@@ -106,7 +106,7 @@ class OrderIntegrationTests extends StoreApiTestSupport {
 		var order = create(member, a, body(UUID.randomUUID(), product, "1"));
 		String id = order.get("summary").get("id").asText();
 		assertThat(post(member, path(a) + "/" + id + "/confirm", Map.of()).statusCode()).isEqualTo(200);
-		assertThat(post(member, path(b), body(UUID.randomUUID(), product, "1")).statusCode()).isEqualTo(403);
+		assertThat(post(member, path(b), body(UUID.randomUUID(), product, "1")).statusCode()).as("colaborador cria, mas produto de outra loja nao existe aqui").isEqualTo(404);
 		assertThat(get(member, path(b)).statusCode()).isEqualTo(200);
 		assertThat(get(owner, path(b) + "/" + id).statusCode()).isEqualTo(404);
 		assertThat(post(owner, path(b) + "/" + id + "/confirm", Map.of()).statusCode()).isEqualTo(404);

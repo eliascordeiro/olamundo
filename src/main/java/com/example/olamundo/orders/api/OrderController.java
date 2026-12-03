@@ -51,8 +51,9 @@ public class OrderController {
 	@GetMapping
 	@Operation(summary = "Listar pedidos da loja; todos os membros; size de 1 a 100")
 	public PageSlice<Order.Summary> list(Principal principal, @PathVariable UUID storeId,
+			@RequestParam(required = false) String status, @RequestParam(required = false) String q,
 			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-		return orders.list(storeId, accounts.currentUser(principal.getName()).id(), page, size);
+		return orders.list(storeId, accounts.currentUser(principal.getName()).id(), status, q, page, size);
 	}
 
 	@GetMapping("/{orderId}")

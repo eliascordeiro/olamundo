@@ -11,7 +11,7 @@ public record Order(Summary summary, List<Line> items) {
 	public enum Status { DRAFT, CONFIRMED, CANCELLED }
 
 	/** `total` = soma das linhas (ja com desconto) + frete. */
-	public record Summary(UUID id, UUID storeId, Status status, String currency,
+	public record Summary(UUID id, long number, UUID storeId, Status status, String currency,
 			@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal total,
 			String createdBy, Instant createdAt, String confirmedBy, Instant confirmedAt,
 			String cancelledBy, Instant cancelledAt, String cancellationReason,

@@ -149,10 +149,14 @@ public class OrderService {
 	}
 
 	@Transactional(readOnly = true)
-	public PageSlice<Order.Summary> list(UUID storeId, String userId, int page, int size) {
+	public PageSlice<Order.Summary> list(UUID storeId, String userId, String status, String query, int page, int size) {
 		authorization.requireMember(storeId, userId);
 		PageSlice.validate(page, size);
-		return PageSlice.from(orders.list(storeId, size + 1, (long) page * size), page, size);
+		String normalized = status == null || status.isBlank() ? null : status.trim().toUpperCase();
+		if (normalized != null && java.util.Arrays.stream(Order.Status.values()).noneMatch(value -> value.name().equals(normalized))) {
+			throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Situacao do pedido invalida.");
+		}
+		return PageSlice.from(orders.list(storeId, normalized, query, size + 1, (long) page * size), page, size);
 	}
 
 	@Transactional

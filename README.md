@@ -821,3 +821,10 @@ migracao V4 para V5 com snapshots/saldos/auditoria preservados.
 - O vendedor do pedido e forcado ao vendedor vinculado ao usuario; OWNER/MANAGER escolhem entre os vendedores ativos via `GET /api/stores/{storeId}/sellers`.
 - Confirmar e cancelar pedidos continua restrito a OWNER/MANAGER.
 - A emissao de NF-e permanece no sistema legado durante o piloto (Etapa 12 geraria o TXT para o emissor).
+
+## Venda rápida (equivalente ao módulo Vendas do legado)
+
+- Cada pedido tem número sequencial por loja (`number`, migration V19; pedidos antigos foram numerados por data), equivalente ao "Venda Nº" do legado.
+- `GET /api/stores/{storeId}/products?q=` busca por SKU ou nome no servidor (SKU exato primeiro).
+- `GET /api/stores/{storeId}/orders?status=&q=` filtra por situação e por número da venda ou nome do cliente.
+- Na tela de pedidos: busca de produto por código/nome com Enter para incluir (repetir soma a quantidade), total estimado ao vivo, filtros de vendas e impressão do pedido.

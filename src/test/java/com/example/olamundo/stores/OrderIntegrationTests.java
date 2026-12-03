@@ -175,7 +175,7 @@ class OrderIntegrationTests extends StoreApiTestSupport {
 			}, executor);
 			start.countDown();
 			assertThat(one.join()).isEqualTo(two.join());
-			assertThat(orders.list(storeId, owner.account().id(), 0, 20).content()).hasSize(1);
+			assertThat(orders.list(storeId, owner.account().id(), null, null, 0, 20).content()).hasSize(1);
 			var confirm = new CountDownLatch(1);
 			var c1 = CompletableFuture.supplyAsync(() -> confirmStatus(confirm, storeId, orderId, owner.account().id()), executor);
 			var c2 = CompletableFuture.supplyAsync(() -> confirmStatus(confirm, storeId, orderId, owner.account().id()), executor);

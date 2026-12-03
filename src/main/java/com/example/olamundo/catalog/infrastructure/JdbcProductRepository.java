@@ -38,12 +38,22 @@ public class JdbcProductRepository implements ProductRepository {
 	}
 
 	@Override
-	public List<Product> list(UUID storeId, int limit, long offset) {
+	public List<Product> list(UUID storeId, String query, int limit, long offset) {
+		String text = query == null ? "" : query.strip();
+		if (text.length() > 100) text = text.substring(0, 100);
+		if (text.isEmpty()) {
+			return jdbc.sql(SELECT + """
+					WHERE p.store_id = :storeId
+					ORDER BY p.created_at, p.id LIMIT :limit OFFSET :offset
+					""").param("storeId", storeId).param("limit", limit).param("offset", offset)
+					.query((row, index) -> product(row)).list();
+		}
+		String like = "%" + text.toLowerCase().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
 		return jdbc.sql(SELECT + """
-				WHERE p.store_id = :storeId
-				ORDER BY p.created_at, p.id LIMIT :limit OFFSET :offset
-				""").param("storeId", storeId).param("limit", limit).param("offset", offset)
-				.query((row, index) -> product(row)).list();
+				WHERE p.store_id = :storeId AND (lower(p.sku) LIKE :like OR lower(p.name) LIKE :like)
+				ORDER BY (lower(p.sku) = :exact) DESC, lower(p.name), p.id LIMIT :limit OFFSET :offset
+				""").param("storeId", storeId).param("like", like).param("exact", text.toLowerCase())
+				.param("limit", limit).param("offset", offset).query((row, index) -> product(row)).list();
 	}
 
 	@Override

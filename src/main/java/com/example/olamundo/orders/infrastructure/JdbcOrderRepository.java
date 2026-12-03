@@ -33,10 +33,12 @@ public class JdbcOrderRepository implements OrderRepository {
 	@Override
 	public boolean insertDraft(UUID storeId, UUID id, String userId, Instant createdAt, UUID customerId,
 			UUID salespersonId, BigDecimal freight) {
+		jdbc.sql("SELECT pg_advisory_xact_lock(hashtext(:store))").param("store", storeId.toString()).query().singleRow();
 		return jdbc.sql("""
-				INSERT INTO sales_orders (store_id, id, status, currency, total, created_by, created_at,
+				INSERT INTO sales_orders (store_id, id, number, status, currency, total, created_by, created_at,
 				    customer_id, salesperson_id, freight)
-				VALUES (:store, :id, 'DRAFT', 'BRL', :freight, :user, :created, :customer, :salesperson, :freight)
+				VALUES (:store, :id, (SELECT COALESCE(MAX(number), 0) + 1 FROM sales_orders WHERE store_id = :store),
+				    'DRAFT', 'BRL', :freight, :user, :created, :customer, :salesperson, :freight)
 				ON CONFLICT (store_id, id) DO NOTHING
 				""").param("store", storeId).param("id", id).param("user", userId)
 				.param("created", Timestamp.from(createdAt)).param("customer", customerId)
@@ -83,12 +85,20 @@ public class JdbcOrderRepository implements OrderRepository {
 	}
 
 	@Override
-	public List<Order.Summary> list(UUID storeId, int limit, long offset) {
-		return jdbc.sql(SELECT + """
-				WHERE o.store_id = :store ORDER BY o.created_at DESC, o.id DESC
-				LIMIT :limit OFFSET :offset
-				""").param("store", storeId).param("limit", limit).param("offset", offset)
-				.query((row, index) -> summary(row)).list();
+	public List<Order.Summary> list(UUID storeId, String status, String query, int limit, long offset) {
+		String text = query == null ? "" : query.strip();
+		boolean byNumber = text.matches("\\d{1,18}");
+		var sql = new StringBuilder(SELECT).append("WHERE o.store_id = :store ");
+		if (status != null) sql.append("AND o.status = :status ");
+		if (byNumber) sql.append("AND o.number = :number ");
+		else if (!text.isEmpty()) sql.append("AND lower(c.name) LIKE :like ");
+		sql.append("ORDER BY o.created_at DESC, o.id DESC LIMIT :limit OFFSET :offset");
+		var statement = jdbc.sql(sql.toString()).param("store", storeId).param("limit", limit).param("offset", offset);
+		if (status != null) statement = statement.param("status", status);
+		if (byNumber) statement = statement.param("number", Long.parseLong(text));
+		else if (!text.isEmpty()) statement = statement.param("like",
+				"%" + text.toLowerCase().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+		return statement.query((row, index) -> summary(row)).list();
 	}
 
 	@Override
@@ -117,7 +127,7 @@ public class JdbcOrderRepository implements OrderRepository {
 	private static Order.Summary summary(ResultSet row) throws SQLException {
 		var confirmed = row.getTimestamp("confirmed_at");
 		var cancelled = row.getTimestamp("cancelled_at");
-		return new Order.Summary(row.getObject("id", UUID.class), row.getObject("store_id", UUID.class),
+		return new Order.Summary(row.getObject("id", UUID.class), row.getLong("number"), row.getObject("store_id", UUID.class),
 				Order.Status.valueOf(row.getString("status")), row.getString("currency"), row.getBigDecimal("total"),
 				row.getString("created_by"), row.getTimestamp("created_at").toInstant(), row.getString("confirmed_by"),
 				confirmed == null ? null : confirmed.toInstant(), row.getString("cancelled_by"),

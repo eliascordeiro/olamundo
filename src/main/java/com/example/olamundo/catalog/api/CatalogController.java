@@ -76,8 +76,9 @@ public class CatalogController {
 	@GetMapping
 	@Operation(summary = "Listar produtos da loja; todos os membros; custo so para OWNER e MANAGER")
 	public PageSlice<Product> list(Principal principal, @PathVariable UUID storeId,
+			@RequestParam(required = false) String q,
 			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-		return catalog.list(storeId, userId(principal), page, size);
+		return catalog.list(storeId, userId(principal), q, page, size);
 	}
 
 	@GetMapping("/{productId}")

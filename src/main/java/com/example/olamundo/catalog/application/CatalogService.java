@@ -93,10 +93,10 @@ public class CatalogService {
 	}
 
 	@Transactional(readOnly = true)
-	public PageSlice<Product> list(UUID storeId, String userId, int page, int size) {
+	public PageSlice<Product> list(UUID storeId, String userId, String query, int page, int size) {
 		boolean seesCost = canSeeCost(authorization.requireMember(storeId, userId));
 		PageSlice.validate(page, size);
-		var rows = products.list(storeId, size + 1, (long) page * size).stream()
+		var rows = products.list(storeId, query, size + 1, (long) page * size).stream()
 				.map(product -> seesCost ? product : product.withoutCost()).toList();
 		return PageSlice.from(rows, page, size);
 	}

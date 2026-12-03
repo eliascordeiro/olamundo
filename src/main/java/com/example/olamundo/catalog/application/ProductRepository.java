@@ -9,7 +9,7 @@ import com.example.olamundo.catalog.domain.Product;
 
 public interface ProductRepository {
 	boolean insert(Product product);
-	List<Product> list(UUID storeId, int limit, long offset);
+	List<Product> list(UUID storeId, String query, int limit, long offset);
 	Optional<Product> find(UUID storeId, UUID productId);
 	Optional<Product> findForUpdate(UUID storeId, UUID productId);
 	Optional<UUID> findIdBySku(UUID storeId, String sku);

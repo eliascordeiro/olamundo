@@ -62,7 +62,7 @@ class OrderCancellationTests extends StoreApiTestSupport {
 			assertThat(balance(f, product)).isZero();
 			assertThat(inventory.history(f.store(), product, f.user(), 0, 20).content()).isEmpty();
 		}
-		assertThat(orders.list(f.store(), f.user(), 0, 20).content().get(0).status()).isEqualTo(Order.Status.CANCELLED);
+		assertThat(orders.list(f.store(), f.user(), null, null, 0, 20).content().get(0).status()).isEqualTo(Order.Status.CANCELLED);
 	}
 
 	@Test

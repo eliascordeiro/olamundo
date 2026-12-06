@@ -57,6 +57,13 @@ public class InventoryService {
 		return apply(storeId, productId, userId, requestId, type, quantity, reason);
 	}
 
+	/** Entrada ou estorno de uma entrada de mercadoria; quem chama ja autorizou a loja. */
+	@Transactional
+	public StockMovement moveForReceipt(UUID storeId, UUID productId, String userId, UUID requestId,
+			MovementType type, BigDecimal quantity, String reason) {
+		return apply(storeId, productId, userId, requestId, type, quantity, reason);
+	}
+
 	private StockMovement apply(UUID storeId, UUID productId, String userId, UUID requestId,
 			MovementType type, BigDecimal quantity, String reason) {
 		String normalizedReason = reason == null ? "" : reason.strip();

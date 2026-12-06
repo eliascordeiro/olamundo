@@ -20,4 +20,10 @@ public interface PayableRepository {
 	Optional<Payable> pay(UUID storeId, UUID id, long version, BigDecimal paidAmount, String actorId, Instant now);
 
 	Optional<Payable> cancel(UUID storeId, UUID id, long version);
+
+	long countPaidByReceipt(UUID receiptId);
+
+	int cancelOpenByReceipt(UUID receiptId);
+
+	List<Payable> listByReceipt(UUID storeId, UUID receiptId);
 }

@@ -87,6 +87,24 @@ public class CatalogService {
 		return products.find(storeId, productId).orElseThrow();
 	}
 
+	/** Custo medio vindo de uma entrada de mercadoria; o preco de venda nao muda. Quem chama ja autorizou a loja. */
+	@Transactional
+	public Product applyCostFromReceipt(UUID storeId, String userId, UUID productId, BigDecimal newCost) {
+		var current = products.findForUpdate(storeId, productId).orElseThrow(CatalogService::notFound);
+		var now = Instant.now();
+		var changed = new Product(current.id(), storeId, current.name(), current.sku(), current.description(),
+				current.price(), current.currency(), current.createdAt(), current.groupId(), null, current.subgroupId(), null,
+				newCost, current.ncm(), current.cfop(), current.version() + 1, now);
+		if (!products.update(changed, current.version(), userId)) {
+			throw stale();
+		}
+		if (!sameMoney(current.cost(), newCost)) {
+			products.recordPriceChange(storeId, productId, new PriceChange(current.price(), current.price(),
+					current.cost(), newCost, userId, now));
+		}
+		return products.find(storeId, productId).orElseThrow();
+	}
+
 	@Transactional(readOnly = true)
 	public java.util.Optional<UUID> productIdBySku(UUID storeId, String sku) {
 		return products.findIdBySku(storeId, sku);

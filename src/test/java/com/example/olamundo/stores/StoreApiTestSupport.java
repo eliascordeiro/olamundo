@@ -127,6 +127,9 @@ abstract class StoreApiTestSupport extends MongoIntegrationTest {
 			jdbc.sql("DELETE FROM sales_orders WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM salespeople WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM payables WHERE store_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM goods_receipt_lines WHERE receipt_id IN (SELECT id FROM goods_receipts WHERE store_id = :id)")
+					.param("id", id).update();
+			jdbc.sql("DELETE FROM goods_receipts WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM inventory_movements WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM inventory_balances WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM store_group_commissions WHERE store_id = :id").param("id", id).update();

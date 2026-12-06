@@ -60,7 +60,7 @@ public class PayableController {
 		return payables.create(storeId, userId(principal), request.requestId(), new PayableService.Input(
 				request.supplierId(), request.description(), request.category(), request.documentNumber(),
 				request.total(), request.installments() == null ? 1 : request.installments(), request.firstDueDate(),
-				Boolean.TRUE.equals(request.paidNow())));
+				Boolean.TRUE.equals(request.paidNow()), null));
 	}
 
 	@PostMapping("/{id}/pay")

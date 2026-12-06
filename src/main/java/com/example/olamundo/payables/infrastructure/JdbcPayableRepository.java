@@ -31,11 +31,12 @@ public class JdbcPayableRepository implements PayableRepository {
 	public boolean insert(Payable p, String actorId) {
 		return jdbc.sql("""
 				INSERT INTO payables (id, store_id, supplier_id, description, category, document_number, installment,
-				    installments, due_date, amount, created_by, created_at)
+				    installments, due_date, amount, created_by, created_at, receipt_id)
 				VALUES (:id, :store, :supplier, :description, :category, :document, :installment, :installments, :due,
-				    :amount, :actor, :now)
+				    :amount, :actor, :now, :receipt)
 				ON CONFLICT (id) DO NOTHING
 				""").param("id", p.id()).param("store", p.storeId()).param("supplier", p.supplierId())
+				.param("receipt", p.receiptId())
 				.param("description", p.description()).param("category", p.category())
 				.param("document", p.documentNumber()).param("installment", p.installment())
 				.param("installments", p.installments()).param("due", p.dueDate()).param("amount", p.amount())
@@ -91,6 +92,26 @@ public class JdbcPayableRepository implements PayableRepository {
 		return updated == 1 ? find(storeId, id, false) : Optional.empty();
 	}
 
+	@Override
+	public long countPaidByReceipt(UUID receiptId) {
+		return jdbc.sql("SELECT count(*) FROM payables WHERE receipt_id = :receipt AND status = 'PAID'")
+				.param("receipt", receiptId).query(Long.class).single();
+	}
+
+	@Override
+	public int cancelOpenByReceipt(UUID receiptId) {
+		return jdbc.sql("""
+				UPDATE payables SET status = 'CANCELLED', version = version + 1
+				WHERE receipt_id = :receipt AND status = 'OPEN'
+				""").param("receipt", receiptId).update();
+	}
+
+	@Override
+	public List<Payable> listByReceipt(UUID storeId, UUID receiptId) {
+		return jdbc.sql(SELECT + " WHERE p.store_id = :store AND p.receipt_id = :receipt ORDER BY p.installment")
+				.param("store", storeId).param("receipt", receiptId).query((row, index) -> payable(row)).list();
+	}
+
 	private static String escapeLike(String value) {
 		return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
@@ -103,6 +124,6 @@ public class JdbcPayableRepository implements PayableRepository {
 				row.getInt("installments"), row.getDate("due_date").toLocalDate(), row.getBigDecimal("amount"),
 				Payable.Status.valueOf(row.getString("status")), row.getBigDecimal("paid_amount"),
 				paidAt == null ? null : paidAt.toInstant(), row.getString("paid_by"), row.getLong("version"),
-				row.getTimestamp("created_at").toInstant());
+				row.getTimestamp("created_at").toInstant(), row.getObject("receipt_id", UUID.class));
 	}
 }

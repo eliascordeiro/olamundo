@@ -37,7 +37,7 @@ public class PayableService {
 
 	/** `total` e dividido em `installments` parcelas mensais; o resto de centavos fica na primeira. */
 	public record Input(UUID supplierId, String description, String category, String documentNumber, BigDecimal total,
-			int installments, LocalDate firstDueDate, boolean paidNow) {
+			int installments, LocalDate firstDueDate, boolean paidNow, UUID receiptId) {
 	}
 
 	@Transactional(readOnly = true)
@@ -85,7 +85,7 @@ public class PayableService {
 			BigDecimal amount = index == 1 ? base.add(remainder) : base;
 			LocalDate due = raw.firstDueDate().plusMonths(index - 1L);
 			var candidate = new Payable(id, storeId, raw.supplierId(), supplierName, description, category, document,
-					index, raw.installments(), due, amount, Payable.Status.OPEN, null, null, null, 0, now);
+					index, raw.installments(), due, amount, Payable.Status.OPEN, null, null, null, 0, now, raw.receiptId());
 			if (payables.insert(candidate, userId)) {
 				if (raw.paidNow()) payables.pay(storeId, id, 0, amount, userId, now);
 			} else {
@@ -128,6 +128,22 @@ public class PayableService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Conta ja paga nao pode ser cancelada.");
 		}
 		return payables.cancel(storeId, id, version).orElseThrow(this::stale);
+	}
+
+	/** Parcelas geradas por uma entrada de mercadoria; quem chama ja autorizou o acesso a loja. */
+	@Transactional(readOnly = true)
+	public List<Payable> forReceipt(UUID storeId, UUID receiptId) {
+		return payables.listByReceipt(storeId, receiptId);
+	}
+
+	/** Cancela as parcelas em aberto da entrada; qualquer parcela ja paga impede o cancelamento. */
+	@Transactional
+	public void cancelForReceipt(UUID receiptId) {
+		if (payables.countPaidByReceipt(receiptId) > 0) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"Ha parcelas ja pagas desta compra. Estorne os pagamentos antes de cancelar a entrada.");
+		}
+		payables.cancelOpenByReceipt(receiptId);
 	}
 
 	private Payable lock(UUID storeId, UUID id) {

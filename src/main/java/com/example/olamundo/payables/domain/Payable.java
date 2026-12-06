@@ -11,6 +11,6 @@ public record Payable(UUID id, UUID storeId, UUID supplierId, String supplierNam
 		String category, String documentNumber, int installment, int installments, LocalDate dueDate,
 		@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount, Status status,
 		@JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal paidAmount, Instant paidAt, String paidBy,
-		long version, Instant createdAt) {
+		long version, Instant createdAt, UUID receiptId) {
 	public enum Status { OPEN, PAID, CANCELLED }
 }

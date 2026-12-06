@@ -67,7 +67,7 @@ public class GoodsReceiptController {
 				request.lines().stream().map(line -> new GoodsReceiptService.LineInput(line.productId(), line.quantity(),
 						line.unitCost())).toList(),
 				request.payment() == null ? null : new GoodsReceiptService.PaymentInput(request.payment().installments(),
-						request.payment().firstDueDate())));
+						request.payment().firstDueDate()), request.purchaseOrderId()));
 	}
 
 	@PostMapping("/{id}/cancel")
@@ -84,7 +84,7 @@ public class GoodsReceiptController {
 
 	public record NewReceipt(@NotNull UUID requestId, @NotNull UUID supplierId, @NotNull @Size(min = 1, max = 30) String documentNumber,
 			@NotNull LocalDate documentDate, @Size(max = 500) String notes,
-			@NotNull @Size(min = 1, max = 200) List<@NotNull @Valid Line> lines, @Valid Payment payment) {
+			@NotNull @Size(min = 1, max = 200) List<@NotNull @Valid Line> lines, @Valid Payment payment, UUID purchaseOrderId) {
 	}
 
 	public record Line(@NotNull UUID productId, @NotNull @Min(1) @Max(1000000) Integer quantity,

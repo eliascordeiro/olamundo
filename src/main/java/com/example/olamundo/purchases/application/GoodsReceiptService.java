@@ -7,7 +7,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.example.olamundo.catalog.application.CatalogService;
@@ -38,15 +40,17 @@ public class GoodsReceiptService {
 	private final CatalogService catalog;
 	private final InventoryService inventory;
 	private final PayableService payables;
+	private final PurchaseOrderService purchaseOrders;
 	private final CompanyAccess company;
 
 	public GoodsReceiptService(GoodsReceiptRepository receipts, SupplierRepository suppliers, CatalogService catalog,
-			InventoryService inventory, PayableService payables, CompanyAccess company) {
+			InventoryService inventory, PayableService payables, PurchaseOrderService purchaseOrders, CompanyAccess company) {
 		this.receipts = receipts;
 		this.suppliers = suppliers;
 		this.catalog = catalog;
 		this.inventory = inventory;
 		this.payables = payables;
+		this.purchaseOrders = purchaseOrders;
 		this.company = company;
 	}
 
@@ -57,7 +61,7 @@ public class GoodsReceiptService {
 	}
 
 	public record Input(UUID supplierId, String documentNumber, LocalDate documentDate, String notes,
-			List<LineInput> lines, PaymentInput payment) {
+			List<LineInput> lines, PaymentInput payment, UUID purchaseOrderId) {
 	}
 
 	@Transactional(readOnly = true)
@@ -106,7 +110,7 @@ public class GoodsReceiptService {
 
 		Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 		var header = new GoodsReceipt(requestId, storeId, supplier.id(), supplier.name(), document, raw.documentDate(), total,
-				GoodsReceipt.Status.POSTED, notes, null, null, 0, userId, now, List.of(), List.of());
+				GoodsReceipt.Status.POSTED, notes, null, null, 0, userId, now, List.of(), List.of(), raw.purchaseOrderId(), null);
 		boolean inserted;
 		try {
 			inserted = receipts.insert(header);
@@ -121,6 +125,9 @@ public class GoodsReceiptService {
 			return detail(existing.get());
 		}
 
+		var orderLines = raw.purchaseOrderId() == null ? Map.<UUID, Integer>of()
+				: purchaseOrders.applyReceipt(storeId, raw.purchaseOrderId(), supplier.id(), raw.lines().stream()
+						.map(line -> new PurchaseOrderService.ReceivedItem(line.productId(), line.quantity())).toList());
 		int lineNo = 0;
 		for (var line : raw.lines()) {
 			lineNo++;
@@ -134,7 +141,7 @@ public class GoodsReceiptService {
 			}
 			receipts.insertLine(requestId, new GoodsReceipt.Line(lineNo, product.id(), product.name(), product.sku(),
 					line.quantity(), line.unitCost().setScale(2), line.unitCost().multiply(BigDecimal.valueOf(line.quantity())).setScale(2),
-					product.cost(), newCost));
+					product.cost(), newCost, orderLines.get(product.id())));
 		}
 		if (payment != null) {
 			payables.create(storeId, userId, derived(requestId, "payables", 0), new PayableService.Input(supplier.id(),
@@ -152,7 +159,15 @@ public class GoodsReceiptService {
 		var current = receipts.find(storeId, id, true).orElseThrow(GoodsReceiptService::notFound);
 		if (current.status() == GoodsReceipt.Status.CANCELLED) return detail(current);
 		payables.cancelForReceipt(id);
-		for (var line : receipts.lines(id)) {
+		var lines = receipts.lines(id);
+		if (current.purchaseOrderId() != null) {
+			var byOrderLine = new HashMap<Integer, Integer>();
+			for (var line : lines) {
+				if (line.orderLineNo() != null) byOrderLine.merge(line.orderLineNo(), line.quantity(), Integer::sum);
+			}
+			purchaseOrders.revertReceipt(storeId, current.purchaseOrderId(), byOrderLine);
+		}
+		for (var line : lines) {
 			inventory.moveForReceipt(storeId, line.productId(), userId, derived(id, "out", line.lineNo()), MovementType.OUT,
 					BigDecimal.valueOf(line.quantity()), "Estorno da entrada NF " + current.documentNumber());
 		}

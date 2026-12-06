@@ -18,7 +18,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class JdbcGoodsReceiptRepository implements GoodsReceiptRepository {
 	private static final String SELECT = """
-			SELECT r.*, s.name AS supplier_name FROM goods_receipts r JOIN suppliers s ON s.id = r.supplier_id
+			SELECT r.*, s.name AS supplier_name, po.number AS purchase_order_number FROM goods_receipts r
+			JOIN suppliers s ON s.id = r.supplier_id LEFT JOIN purchase_orders po ON po.id = r.purchase_order_id
 			""";
 	private final JdbcClient jdbc;
 
@@ -30,10 +31,11 @@ public class JdbcGoodsReceiptRepository implements GoodsReceiptRepository {
 	public boolean insert(GoodsReceipt r) {
 		return jdbc.sql("""
 				INSERT INTO goods_receipts (id, store_id, supplier_id, document_number, document_date, total, notes,
-				    created_by, created_at)
-				VALUES (:id, :store, :supplier, :document, :date, :total, :notes, :actor, :now)
+				    created_by, created_at, purchase_order_id)
+				VALUES (:id, :store, :supplier, :document, :date, :total, :notes, :actor, :now, :order)
 				ON CONFLICT (id) DO NOTHING
 				""").param("id", r.id()).param("store", r.storeId()).param("supplier", r.supplierId())
+				.param("order", r.purchaseOrderId())
 				.param("document", r.documentNumber()).param("date", r.documentDate()).param("total", r.total())
 				.param("notes", r.notes()).param("actor", r.createdBy()).param("now", Timestamp.from(r.createdAt()))
 				.update() == 1;
@@ -43,9 +45,10 @@ public class JdbcGoodsReceiptRepository implements GoodsReceiptRepository {
 	public void insertLine(UUID receiptId, GoodsReceipt.Line l) {
 		jdbc.sql("""
 				INSERT INTO goods_receipt_lines (receipt_id, line_no, product_id, product_name, sku, quantity, unit_cost,
-				    line_total, previous_cost, new_cost)
-				VALUES (:receipt, :line, :product, :name, :sku, :quantity, :unit, :total, :previous, :new)
+				    line_total, previous_cost, new_cost, order_line_no)
+				VALUES (:receipt, :line, :product, :name, :sku, :quantity, :unit, :total, :previous, :new, :orderLine)
 				""").param("receipt", receiptId).param("line", l.lineNo()).param("product", l.productId())
+				.param("orderLine", l.orderLineNo())
 				.param("name", l.productName()).param("sku", l.sku()).param("quantity", l.quantity())
 				.param("unit", l.unitCost()).param("total", l.lineTotal()).param("previous", l.previousCost())
 				.param("new", l.newCost()).update();
@@ -63,7 +66,8 @@ public class JdbcGoodsReceiptRepository implements GoodsReceiptRepository {
 				.param("receipt", receiptId).query((row, index) -> new GoodsReceipt.Line(row.getInt("line_no"),
 						row.getObject("product_id", UUID.class), row.getString("product_name"), row.getString("sku"),
 						row.getInt("quantity"), row.getBigDecimal("unit_cost"), row.getBigDecimal("line_total"),
-						row.getBigDecimal("previous_cost"), row.getBigDecimal("new_cost"))).list();
+						row.getBigDecimal("previous_cost"), row.getBigDecimal("new_cost"),
+						row.getObject("order_line_no", Integer.class))).list();
 	}
 
 	@Override
@@ -109,6 +113,7 @@ public class JdbcGoodsReceiptRepository implements GoodsReceiptRepository {
 				row.getDate("document_date").toLocalDate(), row.getBigDecimal("total"),
 				GoodsReceipt.Status.valueOf(row.getString("status")), row.getString("notes"),
 				row.getString("cancel_reason"), cancelledAt == null ? null : cancelledAt.toInstant(), row.getLong("version"),
-				row.getString("created_by"), row.getTimestamp("created_at").toInstant(), List.of(), List.of());
+				row.getString("created_by"), row.getTimestamp("created_at").toInstant(), List.of(), List.of(),
+				row.getObject("purchase_order_id", UUID.class), row.getObject("purchase_order_number", Long.class));
 	}
 }

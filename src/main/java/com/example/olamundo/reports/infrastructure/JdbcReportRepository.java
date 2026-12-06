@@ -105,6 +105,53 @@ public class JdbcReportRepository implements ReportRepository {
 	}
 
 	@Override
+	public Reports.Totals salesTotals(UUID storeId, Instant from, Instant to) {
+		return jdbc.sql(PER_ORDER.formatted("o.store_id = :store") + """
+				SELECT COUNT(*) AS n, COALESCE(SUM(items_total + freight), 0) AS amount FROM per_order
+				""").param("store", storeId).param("from", Timestamp.from(from)).param("to", Timestamp.from(to))
+				.query((row, index) -> new Reports.Totals(row.getLong("n"), row.getBigDecimal("amount"))).single();
+	}
+
+	@Override
+	public Reports.Totals cancelledTotals(UUID storeId, Instant from, Instant to) {
+		return orderTotals(storeId, "CANCELLED", "cancelled_at", from, to);
+	}
+
+	@Override
+	public Reports.Totals draftTotals(UUID storeId, Instant from, Instant to) {
+		return orderTotals(storeId, "DRAFT", "created_at", from, to);
+	}
+
+	private Reports.Totals orderTotals(UUID storeId, String status, String column, Instant from, Instant to) {
+		return jdbc.sql("""
+				SELECT COUNT(*) AS n, COALESCE(SUM(t.total), 0) AS amount FROM (
+				    SELECT o.freight + COALESCE(SUM(l.line_total), 0) AS total
+				    FROM sales_orders o LEFT JOIN sales_order_lines l ON l.store_id = o.store_id AND l.order_id = o.id
+				    WHERE o.store_id = :store AND o.status = :status AND o.%s >= :from AND o.%s < :to
+				    GROUP BY o.store_id, o.id, o.freight) t
+				""".formatted(column, column)).param("store", storeId).param("status", status)
+				.param("from", Timestamp.from(from)).param("to", Timestamp.from(to))
+				.query((row, index) -> new Reports.Totals(row.getLong("n"), row.getBigDecimal("amount"))).single();
+	}
+
+	@Override
+	public Reports.Totals receivablesReceived(UUID storeId, Instant from, Instant to) {
+		return paidTotals("receivables", storeId, from, to);
+	}
+
+	@Override
+	public Reports.Totals payablesPaid(UUID storeId, Instant from, Instant to) {
+		return paidTotals("payables", storeId, from, to);
+	}
+
+	private Reports.Totals paidTotals(String table, UUID storeId, Instant from, Instant to) {
+		return jdbc.sql("SELECT COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS amount FROM %s".formatted(table)
+				+ " WHERE store_id = :store AND status = 'PAID' AND paid_at >= :from AND paid_at < :to")
+				.param("store", storeId).param("from", Timestamp.from(from)).param("to", Timestamp.from(to))
+				.query((row, index) -> new Reports.Totals(row.getLong("n"), row.getBigDecimal("amount"))).single();
+	}
+
+	@Override
 	public List<Reports.Rate> rates(UUID ownerId, UUID storeId) {
 		return jdbc.sql("""
 				SELECT g.id, g.name, g.commission AS group_rate, sgc.commission AS store_rate

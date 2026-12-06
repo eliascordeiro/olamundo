@@ -63,6 +63,22 @@ public class ReportService {
 	}
 
 	@Transactional(readOnly = true)
+	public Reports.CashClosing cashClosing(UUID storeId, String userId, LocalDate day) {
+		authorization.requireWriter(storeId, userId, READER);
+		if (day == null) throw Fields.bad("Informe a data (date, no formato AAAA-MM-DD).");
+		Instant from = day.atStartOfDay(ZONE).toInstant();
+		Instant to = day.plusDays(1).atStartOfDay(ZONE).toInstant();
+		var payments = reports.payments(storeId, from, to);
+		BigDecimal immediate = payments.stream().filter(row -> "IMMEDIATE".equals(row.kind()))
+				.map(Reports.PaymentRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+		var received = reports.receivablesReceived(storeId, from, to);
+		var paid = reports.payablesPaid(storeId, from, to);
+		return new Reports.CashClosing(day, reports.salesTotals(storeId, from, to), reports.cancelledTotals(storeId, from, to),
+				reports.draftTotals(storeId, from, to), received, paid, payments, immediate,
+				immediate.add(received.amount()).subtract(paid.amount()));
+	}
+
+	@Transactional(readOnly = true)
 	public List<Reports.StoreRow> byStore(UUID storeId, String userId, LocalDate from, LocalDate to) {
 		if (authorization.requireMember(storeId, userId) != com.example.olamundo.stores.domain.StoreRole.OWNER) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Somente o proprietario pode consultar vendas de todas as lojas.");

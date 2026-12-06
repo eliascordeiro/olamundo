@@ -16,6 +16,12 @@ public interface ReportRepository {
 	List<Reports.StoreRow> byStore(UUID ownerId, Instant from, Instant to);
 	List<Reports.PaymentRow> payments(UUID storeId, Instant from, Instant to);
 
+	Reports.Totals salesTotals(UUID storeId, Instant from, Instant to);
+	Reports.Totals cancelledTotals(UUID storeId, Instant from, Instant to);
+	Reports.Totals draftTotals(UUID storeId, Instant from, Instant to);
+	Reports.Totals receivablesReceived(UUID storeId, Instant from, Instant to);
+	Reports.Totals payablesPaid(UUID storeId, Instant from, Instant to);
+
 	List<Reports.Rate> rates(UUID ownerId, UUID storeId);
 	boolean groupBelongsTo(UUID ownerId, UUID groupId);
 	void setStoreRate(UUID storeId, UUID groupId, java.math.BigDecimal commission, String actorId, Instant now);

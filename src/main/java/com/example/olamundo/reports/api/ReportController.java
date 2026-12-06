@@ -68,6 +68,13 @@ public class ReportController {
 		return reports.payments(storeId, userId(principal), from, to);
 	}
 
+	@GetMapping("/reports/cash-closing")
+	@Operation(summary = "Fechamento do dia: vendas, cancelamentos, rascunhos, formas de pagamento, carnes recebidos, contas pagas e saldo do caixa")
+	public Reports.CashClosing cashClosing(Principal principal, @PathVariable UUID storeId,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+		return reports.cashClosing(storeId, userId(principal), date);
+	}
+
 	@GetMapping("/commission-rates")
 	@Operation(summary = "Comissao por grupo: taxa do grupo, taxa propria da loja e a efetiva")
 	public List<Reports.Rate> rates(Principal principal, @PathVariable UUID storeId) {

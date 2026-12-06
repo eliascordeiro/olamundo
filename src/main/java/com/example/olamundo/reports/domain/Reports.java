@@ -2,6 +2,7 @@ package com.example.olamundo.reports.domain;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -26,6 +27,18 @@ public final class Reports {
 	}
 
 	public record PaymentRow(String methodName, String kind, long payments, @S BigDecimal amount) {
+	}
+
+	/** Quantidade e valor de um grupo de movimentos do dia. */
+	public record Totals(long count, @S BigDecimal amount) {
+	}
+
+	/**
+	 * Fechamento do dia: `immediate` e o recebido na hora (forma a vista); `cashBalance` = a vista + parcelas de carne
+	 * recebidas - contas pagas. Cartao e financeira entram em `payments`, mas so caem depois.
+	 */
+	public record CashClosing(LocalDate day, Totals sales, Totals cancelled, Totals drafts, Totals receivablesReceived,
+			Totals payablesPaid, List<PaymentRow> payments, @S BigDecimal immediate, @S BigDecimal cashBalance) {
 	}
 
 	public record Rate(UUID groupId, String groupName, @S BigDecimal groupRate, @S BigDecimal storeRate,

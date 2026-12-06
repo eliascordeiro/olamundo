@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.olamundo.payments.domain.FinancingRate;
 import com.example.olamundo.payments.domain.PaymentMethod;
 import com.example.olamundo.payments.domain.Receivable;
 import com.example.olamundo.payments.domain.SalePayment;
@@ -21,6 +22,10 @@ public interface PaymentRepository {
 	void deletePayments(UUID storeId, UUID orderId);
 	void insertPayment(UUID storeId, UUID orderId, SalePayment payment);
 	List<SalePayment> payments(UUID storeId, UUID orderId);
+
+	List<FinancingRate> rates(UUID methodId);
+	Optional<FinancingRate> findRate(UUID methodId, int firstPaymentDays, int installments);
+	void replaceRates(UUID methodId, List<FinancingRate> rates);
 
 	void insertReceivable(UUID storeId, UUID orderId, UUID paymentId, UUID customerId, int installment,
 			int installments, LocalDate dueDate, BigDecimal amount, Instant now);

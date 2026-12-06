@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.example.olamundo.payments.application.PaymentRepository;
+import com.example.olamundo.payments.domain.FinancingRate;
 import com.example.olamundo.payments.domain.PaymentMethod;
 import com.example.olamundo.payments.domain.Receivable;
 import com.example.olamundo.payments.domain.SalePayment;
@@ -77,12 +78,14 @@ public class JdbcPaymentRepository implements PaymentRepository {
 	public void insertPayment(UUID storeId, UUID orderId, SalePayment p) {
 		jdbc.sql("""
 				INSERT INTO sale_payments (store_id, order_id, id, method_id, method_name, kind, amount, installments,
-				    first_due_date, proposal, authorization_code)
-				VALUES (:store, :order, :id, :method, :methodName, :kind, :amount, :installments, :due, :proposal, :auth)
+				    first_due_date, proposal, authorization_code, first_payment_days, installment_amount, customer_total)
+				VALUES (:store, :order, :id, :method, :methodName, :kind, :amount, :installments, :due, :proposal, :auth,
+				    :days, :installment, :customerTotal)
 				""").param("store", storeId).param("order", orderId).param("id", p.id()).param("method", p.methodId())
 				.param("methodName", p.methodName()).param("kind", p.kind().name()).param("amount", p.amount())
 				.param("installments", p.installments()).param("due", p.firstDueDate())
-				.param("proposal", p.proposal()).param("auth", p.authorizationCode()).update();
+				.param("proposal", p.proposal()).param("auth", p.authorizationCode()).param("days", p.firstPaymentDays())
+				.param("installment", p.installmentAmount()).param("customerTotal", p.customerTotal()).update();
 	}
 
 	@Override
@@ -157,6 +160,36 @@ public class JdbcPaymentRepository implements PaymentRepository {
 		return updated == 1 ? findReceivable(storeId, id, false) : Optional.empty();
 	}
 
+	@Override
+	public List<FinancingRate> rates(UUID methodId) {
+		return jdbc.sql("SELECT * FROM financing_rates WHERE method_id = :method ORDER BY first_payment_days, installments")
+				.param("method", methodId).query((row, index) -> rate(row)).list();
+	}
+
+	@Override
+	public Optional<FinancingRate> findRate(UUID methodId, int firstPaymentDays, int installments) {
+		return jdbc.sql("SELECT * FROM financing_rates WHERE method_id = :method AND first_payment_days = :days AND installments = :n")
+				.param("method", methodId).param("days", firstPaymentDays).param("n", installments)
+				.query((row, index) -> rate(row)).optional();
+	}
+
+	@Override
+	public void replaceRates(UUID methodId, List<FinancingRate> rates) {
+		jdbc.sql("DELETE FROM financing_rates WHERE method_id = :method").param("method", methodId).update();
+		for (var rate : rates) {
+			jdbc.sql("""
+					INSERT INTO financing_rates (method_id, first_payment_days, installments, factor, tac, surcharge)
+					VALUES (:method, :days, :n, :factor, :tac, :surcharge)
+					""").param("method", methodId).param("days", rate.firstPaymentDays()).param("n", rate.installments())
+					.param("factor", rate.factor()).param("tac", rate.tac()).param("surcharge", rate.surcharge()).update();
+		}
+	}
+
+	private static FinancingRate rate(ResultSet row) throws SQLException {
+		return new FinancingRate(row.getInt("first_payment_days"), row.getInt("installments"), row.getBigDecimal("factor"),
+				row.getBigDecimal("tac"), row.getBigDecimal("surcharge"));
+	}
+
 	private static PaymentMethod method(ResultSet row) throws SQLException {
 		return new PaymentMethod(row.getObject("id", UUID.class), row.getObject("owner_id", UUID.class),
 				row.getString("name"), PaymentMethod.Kind.valueOf(row.getString("kind")),
@@ -169,7 +202,9 @@ public class JdbcPaymentRepository implements PaymentRepository {
 		return new SalePayment(row.getObject("id", UUID.class), row.getObject("method_id", UUID.class),
 				row.getString("method_name"), PaymentMethod.Kind.valueOf(row.getString("kind")),
 				row.getBigDecimal("amount"), row.getInt("installments"), due == null ? null : due.toLocalDate(),
-				row.getString("proposal"), row.getString("authorization_code"));
+				row.getString("proposal"), row.getString("authorization_code"),
+				row.getObject("first_payment_days", Integer.class), row.getBigDecimal("installment_amount"),
+				row.getBigDecimal("customer_total"));
 	}
 
 	private static Receivable receivable(ResultSet row) throws SQLException {

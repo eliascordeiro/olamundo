@@ -47,7 +47,7 @@ public class PaymentService {
 	}
 
 	public record PaymentInput(UUID methodId, BigDecimal amount, Integer installments, LocalDate firstDueDate,
-			String proposal, String authorizationCode) {
+			String proposal, String authorizationCode, Integer firstPaymentDays) {
 	}
 
 	@Transactional(readOnly = true)
@@ -149,9 +149,10 @@ public class PaymentService {
 			int count = payment.installments();
 			for (int number = 1; number <= count; number++) {
 				// Centavos que sobram da divisao ficam nas primeiras parcelas.
-				long part = cents / count + (number <= cents % count ? 1 : 0);
+				long part = cents / count + (number <= cents % count ? 1 : 0);						// Com taxas cadastradas o cliente paga a parcela calculada, nao a divisao simples do valor.
+						BigDecimal amount = payment.installmentAmount() != null ? payment.installmentAmount() : BigDecimal.valueOf(part, 2);
 				payments.insertReceivable(storeId, orderId, payment.id(), order.summary().customerId(), number, count,
-						payment.firstDueDate().plusMonths(number - 1L), BigDecimal.valueOf(part, 2), now);
+						payment.firstDueDate().plusMonths(number - 1L), amount, now);
 			}
 		}
 	}
@@ -181,6 +182,19 @@ public class PaymentService {
 			throw Fields.bad(method.name() + " aceita de 1 a " + method.maxInstallments() + " parcela(s).");
 		}
 		LocalDate due = null;
+		Integer days = null;
+		BigDecimal installmentAmount = null;
+		BigDecimal customerTotal = null;
+		if (!payments.rates(method.id()).isEmpty()) {
+			int requestedDays = input.firstPaymentDays() == null ? 0 : input.firstPaymentDays();
+			var rate = payments.findRate(method.id(), requestedDays, installments).orElseThrow(() -> Fields.bad(
+					"Sem taxa cadastrada para " + method.name() + " em " + installments + " parcela(s) com 1a parcela em "
+							+ requestedDays + " dia(s)."));
+			var plan = rate.plan(input.amount());
+			days = requestedDays;
+			installmentAmount = plan.installmentAmount();
+			customerTotal = plan.customerTotal();
+		}
 		if (method.kind() == PaymentMethod.Kind.RECEIVABLE) {
 			if (order.summary().customerId() == null) {
 				throw Fields.bad("Informe o cliente do pedido para vender no carne ou cheque.");
@@ -195,7 +209,7 @@ public class PaymentService {
 		}
 		return new SalePayment(UUID.randomUUID(), method.id(), method.name(), method.kind(),
 				amount.setScale(2), installments, due, Fields.limited(input.proposal(), 20, "Proposta"),
-				Fields.limited(input.authorizationCode(), 20, "Autorizacao"));
+				Fields.limited(input.authorizationCode(), 20, "Autorizacao"), days, installmentAmount, customerTotal);
 	}
 
 	private static MethodData normalize(MethodData raw) {

@@ -143,6 +143,8 @@ abstract class StoreApiTestSupport extends MongoIntegrationTest {
 		}
 		for (UUID id : createdOwners) {
 			jdbc.sql("DELETE FROM assemblers WHERE owner_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM financing_rates WHERE method_id IN (SELECT id FROM payment_methods WHERE owner_id = :id)")
+					.param("id", id).update();
 			jdbc.sql("DELETE FROM payment_methods WHERE owner_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM customer_delivery_addresses WHERE owner_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM customer_legacy_codes WHERE owner_id = :id").param("id", id).update();

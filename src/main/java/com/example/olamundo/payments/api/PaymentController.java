@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.UUID;
 
 import com.example.olamundo.auth.AuthService;
+import com.example.olamundo.payments.application.FinancingRateService;
 import com.example.olamundo.payments.application.PaymentService;
 import com.example.olamundo.payments.application.ReceivableService;
+import com.example.olamundo.payments.domain.FinancingRate;
 import com.example.olamundo.payments.domain.PaymentMethod;
 import com.example.olamundo.payments.domain.Receivable;
 import com.example.olamundo.payments.domain.SalePayment;
@@ -19,6 +21,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -38,8 +42,11 @@ public class PaymentController {
 	private final PaymentService payments;
 	private final ReceivableService receivables;
 	private final AuthService accounts;
+	private final FinancingRateService rates;
 
-	public PaymentController(PaymentService payments, ReceivableService receivables, AuthService accounts) {
+	public PaymentController(PaymentService payments, ReceivableService receivables, AuthService accounts,
+			FinancingRateService rates) {
+		this.rates = rates;
 		this.payments = payments;
 		this.receivables = receivables;
 		this.accounts = accounts;
@@ -70,6 +77,30 @@ public class PaymentController {
 				request.active() == null || request.active());
 	}
 
+	@GetMapping("/payment-methods/{id}/rates")
+	@Operation(summary = "Taxas de parcelamento da forma de pagamento; qualquer membro")
+	public List<FinancingRate> methodRates(Principal principal, @PathVariable UUID storeId, @PathVariable UUID id) {
+		return rates.list(storeId, userId(principal), id);
+	}
+
+	@PostMapping("/payment-methods/{id}/rates")
+	@SecurityRequirement(name = "csrf")
+	@Operation(summary = "Substituir toda a tabela de taxas (parcela = (valor + TAC) x fator + acrescimo); lista vazia remove; OWNER ou MANAGER")
+	public List<FinancingRate> replaceRates(Principal principal, @PathVariable UUID storeId, @PathVariable UUID id,
+			@Valid @RequestBody RatesRequest request) {
+		return rates.replace(storeId, userId(principal), id, request.rates().stream().map(item ->
+				new FinancingRate(item.firstPaymentDays() == null ? 0 : item.firstPaymentDays(), item.installments(),
+						item.factor(), item.tac() == null ? BigDecimal.ZERO : item.tac(),
+						item.surcharge() == null ? BigDecimal.ZERO : item.surcharge())).toList());
+	}
+
+	@GetMapping("/payment-methods/{id}/simulation")
+	@Operation(summary = "Simular parcelas e total do cliente para um valor e prazo da 1a parcela; qualquer membro")
+	public List<FinancingRate.Plan> simulate(Principal principal, @PathVariable UUID storeId, @PathVariable UUID id,
+			@RequestParam BigDecimal amount, @RequestParam(defaultValue = "0") int firstPaymentDays) {
+		return rates.simulate(storeId, userId(principal), id, amount, firstPaymentDays);
+	}
+
 	@GetMapping("/orders/{orderId}/payments")
 	@Operation(summary = "Pagamentos registrados no pedido; qualquer membro")
 	public List<SalePayment> orderPayments(Principal principal, @PathVariable UUID storeId, @PathVariable UUID orderId) {
@@ -83,7 +114,7 @@ public class PaymentController {
 			@PathVariable UUID orderId, @Valid @RequestBody PaymentsRequest request) {
 		return payments.replace(storeId, orderId, userId(principal), request.payments().stream()
 				.map(item -> new PaymentService.PaymentInput(item.methodId(), item.amount(), item.installments(),
-						item.firstDueDate(), item.proposal(), item.authorizationCode())).toList());
+						item.firstDueDate(), item.proposal(), item.authorizationCode(), item.firstPaymentDays())).toList());
 	}
 
 	@GetMapping("/receivables")
@@ -122,7 +153,17 @@ public class PaymentController {
 
 	public record PaymentItem(@NotNull UUID methodId,
 			@NotNull @DecimalMin("0.01") @Digits(integer = 10, fraction = 2) BigDecimal amount, Integer installments,
-			LocalDate firstDueDate, @Size(max = 20) String proposal, @Size(max = 20) String authorizationCode) {
+			LocalDate firstDueDate, @Size(max = 20) String proposal, @Size(max = 20) String authorizationCode,
+			@Min(0) @Max(3650) Integer firstPaymentDays) {
+	}
+
+	public record RatesRequest(@NotNull @Size(max = 500) List<@NotNull @Valid RateItem> rates) {
+	}
+
+	public record RateItem(@Min(0) @Max(3650) Integer firstPaymentDays, @NotNull @Min(1) @Max(60) Integer installments,
+			@NotNull @DecimalMin("0.00001") @Digits(integer = 2, fraction = 5) BigDecimal factor,
+			@DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal tac,
+			@DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal surcharge) {
 	}
 
 	public record Payoff(@NotNull @PositiveOrZero Long version,

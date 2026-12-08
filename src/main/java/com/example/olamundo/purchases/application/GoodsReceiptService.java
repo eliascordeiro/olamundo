@@ -179,7 +179,7 @@ public class GoodsReceiptService {
 		return receipt.withDetails(receipts.lines(receipt.id()), payables.forReceipt(receipt.storeId(), receipt.id()));
 	}
 
-	static BigDecimal averageCost(BigDecimal currentCost, int currentQuantity, BigDecimal unitCost, int quantity) {
+	public static BigDecimal averageCost(BigDecimal currentCost, int currentQuantity, BigDecimal unitCost, int quantity) {
 		if (currentCost == null || currentQuantity <= 0) return unitCost.setScale(2, RoundingMode.HALF_UP);
 		BigDecimal value = currentCost.multiply(BigDecimal.valueOf(currentQuantity))
 				.add(unitCost.multiply(BigDecimal.valueOf(quantity)));

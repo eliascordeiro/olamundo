@@ -59,8 +59,8 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn(("1", "10"), self.plan["pairs"])
 
     def test_invalid_stock_is_listed_not_imported(self):
-        self.assertEqual(self.plan["opening"], {("3", "10"): 5, ("2", "14"): 2})
-        self.assertIn("SALDO_NEGATIVO", self.kinds)
+        self.assertEqual(self.plan["opening"], {("3", "10"): 5, ("2", "14"): 2, ("3", "11"): -2})
+        self.assertNotIn("SALDO_NEGATIVO", self.kinds)
         self.assertIn("SALDO_PRODUTO_INEXISTENTE", self.kinds)
         self.assertIn("PRODUTO_SEM_NOME", self.kinds)
 
@@ -111,7 +111,7 @@ class SqlTests(unittest.TestCase):
             for name in ("carga_murimel.sql", "anexar_proprietario.sql", "descartados.csv",
                          "vendedores.csv", "relatorio_carga.md"):
                 self.assertTrue((out / name).exists(), name)
-            self.assertEqual(summary["saldos_abertura"], 2)
+            self.assertEqual(summary["saldos_abertura"], 3)
             self.assertNotIn("senha", (out / "vendedores.csv").read_text(encoding="utf-8").lower())
 
 

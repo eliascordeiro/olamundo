@@ -25,7 +25,7 @@ Gera, em `--out`:
 | `relatorio_carga.md` | Contagens do que o SQL grava |
 
 Decisoes aplicadas: produto so nas lojas com saldo valido ou venda; saldos invalidos
-(produto inexistente, negativo, loja descartada) **nao** sao importados; loja 1 e o que
+(produto inexistente, loja descartada) **nao** sao importados; saldos negativos **sao** importados (exigem a V25; movimento OUT com saldo negativo); loja 1 e o que
 depende dela sao descartados; nomes acima de 120 caracteres sao encurtados sem partir
 palavra e o nome completo vai para a descricao; mesmo nome em varias lojas = mesma pessoa.
 

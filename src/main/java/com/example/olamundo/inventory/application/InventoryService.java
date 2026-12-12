@@ -85,7 +85,8 @@ public class InventoryService {
 			return movement;
 		}
 		long next = (long) balance.quantity() + (type == MovementType.IN ? units : -units);
-		if (next < 0 || next > Integer.MAX_VALUE) {
+		// Saldo herdado do legado pode ser negativo: entradas sao sempre aceitas, saidas nao podem aprofundar o negativo.
+		if ((type == MovementType.OUT && next < 0) || next > Integer.MAX_VALUE) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
 					next < 0 ? "Saldo insuficiente para esta saida." : "O saldo excederia o limite de 2147483647 unidades.");
 		}

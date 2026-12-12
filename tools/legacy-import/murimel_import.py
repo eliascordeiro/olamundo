@@ -7,7 +7,7 @@ nao duplica nada nem altera saldos que ja tenham movimento.
 
 Decisoes aplicadas (cliente, 30/10/2026):
   1. produto so e criado na loja onde ha saldo valido ou venda;
-  2. saldos invalidos (produto inexistente, negativo, loja descartada) NAO sao importados;
+  2. saldos invalidos (produto inexistente, loja descartada) NAO sao importados; negativos SIM (exige a V25);
      ficam listados em descartados.csv;
   3. loja 1 (sem cadastro) e tudo que depende dela sao descartados;
   4. nomes acima de 120 caracteres sao encurtados sem partir palavra; o nome completo
@@ -121,9 +121,7 @@ def build_plan(text, discarded_stores=DISCARDED_STORES):
             else:
                 drop("SALDO_PRODUTO_INEXISTENTE", "saldo", code, store,
                      f"saldo {saldo}; o codigo nao existe mais no catalogo do legado")
-        elif saldo < 0:
-            drop("SALDO_NEGATIVO", "saldo", code, store, f"saldo {saldo}")
-        elif saldo != saldo.to_integral_value() or saldo > base.INT_MAX:
+        elif saldo != saldo.to_integral_value() or abs(saldo) > base.INT_MAX:
             drop("SALDO_NAO_INTEIRO_OU_ACIMA_DO_LIMITE", "saldo", code, store, f"saldo {saldo}")
         else:
             opening[(store, code)] = int(saldo)
@@ -196,7 +194,7 @@ WITH created AS (
   RETURNING store_id, product_id, quantity
 )
 INSERT INTO inventory_movements (store_id, product_id, id, sequence, type, quantity, balance_after, reason, user_id, created_at)
-SELECT c.store_id, c.product_id, o.movement_id, 1, 'IN', c.quantity, c.quantity, {sql_text(REASON)}, {sql_text(ACTOR)}, now()
+SELECT c.store_id, c.product_id, o.movement_id, 1, CASE WHEN c.quantity < 0 THEN 'OUT' ELSE 'IN' END, abs(c.quantity), c.quantity, {sql_text(REASON)}, {sql_text(ACTOR)}, now()
 FROM created c JOIN _opening o ON o.store_id = c.store_id AND o.product_id = c.product_id;
 
 COMMIT;

@@ -113,6 +113,8 @@ abstract class StoreApiTestSupport extends MongoIntegrationTest {
 	void cleanupStoreData() {
 		// Linhas com loja de saida referenciam produtos de outra loja: remover todos os pedidos antes dos produtos.
 		for (UUID id : createdStores) {
+			jdbc.sql("DELETE FROM service_jobs WHERE store_id = :id").param("id", id).update();
+			jdbc.sql("DELETE FROM product_services WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM deliveries WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM receivables WHERE store_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM sale_payments WHERE store_id = :id").param("id", id).update();
@@ -150,6 +152,8 @@ abstract class StoreApiTestSupport extends MongoIntegrationTest {
 			jdbc.sql("DELETE FROM stores WHERE id = :id").param("id", id).update();
 		}
 		for (UUID id : createdOwners) {
+			jdbc.sql("DELETE FROM service_group_rates WHERE service_type_id IN (SELECT id FROM service_types WHERE owner_id = :id)").param("id", id).update();
+			jdbc.sql("DELETE FROM service_types WHERE owner_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM assemblers WHERE owner_id = :id").param("id", id).update();
 			jdbc.sql("DELETE FROM financing_rates WHERE method_id IN (SELECT id FROM payment_methods WHERE owner_id = :id)")
 					.param("id", id).update();

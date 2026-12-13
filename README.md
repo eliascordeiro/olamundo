@@ -520,6 +520,27 @@ Migracao V26. Substituem os modulos "Despesas Diarias" (`gastos`) e "Recibo ao C
   impressao. Recibo cancelado continua consultavel. O cliente e o da empresa da loja.
 - Fora: historico do legado (7662 recibos e 875 despesas ainda nao foram importados), vinculo do recibo com venda/entrega e relatorio de despesas por periodo.
 
+## Servicos (montagem, instalacao...)
+
+Migracao V28. Servicos vendidos junto com produtos; **Montagem** e o primeiro tipo, como no legado. O nome generico
+"servicos" permite outros tipos (instalacao, medicao...). Frete continua separado (no legado "TOTAL SERV." era o frete).
+
+- **Tipos** (`/service-types`, da empresa): qualquer membro lista (Montagem existe por padrao); OWNER/MANAGER criam,
+  renomeiam e ativam/inativam (`version`).
+- **Regra por grupo** (`/service-types/{id}/rates/{groupId}`), igual ao legado: `discount` (easy_grupo.descmontagem) e
+  `commission` (easy_grupo.comissao_montagem). Base do prestador = **preco de tabela da linha x quantidade x (1 - desconto%)**;
+  comissao = base x comissao%. Ex.: 1.000 x 2, desconto 32%, comissao 6,5% -> base 1.360,00, comissao 88,40.
+- **Produtos que exigem o servico** (`/service-types/{id}/products`): marca por loja; vale para vendas confirmadas depois.
+- **Trabalhos** (`/services`): ao **confirmar** a venda nasce um trabalho `OPEN` por linha e tipo; ao **cancelar** a venda os
+  abertos sao cancelados, e a venda com servico **concluido** nao cancela (409). OWNER/MANAGER agendam ou trocam o prestador
+  (`/assign`, so em aberto), concluem (`/complete`, exige prestador; repetir devolve o mesmo resultado) e cancelam, sempre com
+  `version`. A comissao e calculada **na conclusao** (como a baixa do legado) e congelada: mudar a regra depois nao a altera.
+- **Prestadores** sao os montadores da empresa (`/assemblers`); a tela de Servicos cadastra e inativa.
+- **Relatorio** `/services/report?from&to[&typeId&providerId]`: servicos concluidos no periodo (equivale a Montagem Geral e
+  Individual), ate 3000 linhas; so OWNER/MANAGER.
+- Legado: `tools/legacy-import/murimel_services.py` carrega as regras por grupo e os produtos com montagem (1731 no legado).
+  Fora: montagens do historico (4517, 1397 em aberto) e a tela de entregas ainda mantem seu proprio campo de montagem.
+
 ## Executar localmente
 
 Requisitos: JDK 21, PostgreSQL 17, MongoDB e Gradle Wrapper (incluido).

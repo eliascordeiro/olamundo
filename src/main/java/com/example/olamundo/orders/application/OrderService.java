@@ -18,6 +18,7 @@ import com.example.olamundo.inventory.domain.StockMovement.MovementType;
 import com.example.olamundo.orders.domain.Order;
 import com.example.olamundo.payments.application.PaymentService;
 import com.example.olamundo.reports.application.ReportService;
+import com.example.olamundo.services.application.ServiceService;
 import com.example.olamundo.salespeople.application.SalespersonRepository;
 import com.example.olamundo.shared.PageSlice;
 import com.example.olamundo.stores.application.CompanyAccess;
@@ -42,12 +43,13 @@ public class OrderService {
 	private final PaymentService payments;
 	private final DeliveryService deliveries;
 	private final ReportService reports;
+	private final ServiceService serviceJobs;
 	private final StoreRepository stores;
 
 	public OrderService(OrderRepository orders, CatalogService catalog, InventoryService inventory,
 			StoreAuthorization authorization, CompanyAccess company, CustomerRepository customers,
 			SalespersonRepository salespeople, PaymentService payments, DeliveryService deliveries,
-			ReportService reports, StoreRepository stores) {
+			ReportService reports, StoreRepository stores, ServiceService serviceJobs) {
 		this.orders = orders;
 		this.catalog = catalog;
 		this.inventory = inventory;
@@ -59,6 +61,7 @@ public class OrderService {
 		this.deliveries = deliveries;
 		this.reports = reports;
 		this.stores = stores;
+		this.serviceJobs = serviceJobs;
 	}
 
 	/** `discount` e um valor em reais sobre a linha inteira; `exitStoreId` e a loja de onde o estoque sai (ausente = esta loja). */
@@ -170,6 +173,7 @@ public class OrderService {
 		// Lock order first, then stock rows in canonical product order across every order.
 		payments.onConfirm(order);
 		reports.freezeCommission(storeId, id);
+		serviceJobs.onConfirm(storeId, id);
 		for (var line : order.items()) {
 			inventory.moveForOrder(line.exitStoreId(), line.exitProductId(), userId, UUID.randomUUID(), MovementType.OUT,
 					BigDecimal.valueOf(line.quantity()), reason("Confirmacao", id, storeId, line));
@@ -194,6 +198,7 @@ public class OrderService {
 		}
 		payments.onCancel(storeId, id);
 		deliveries.onCancel(storeId, id, userId);
+		serviceJobs.onCancel(storeId, id);
 		if (order.summary().status() == Order.Status.CONFIRMED) {
 			// Match confirmation's lock order; any failed return rolls back the entire cancellation.
 			for (var line : order.items()) {

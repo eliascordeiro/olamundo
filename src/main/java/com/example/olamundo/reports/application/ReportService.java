@@ -25,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ReportService {
 	public static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
 	private static final long MAX_DAYS = 366;
+	private static final int MAX_DETAIL_LINES = 3000;
 	private static final String READER = "Somente OWNER ou MANAGER pode consultar relatorios.";
 	private final ReportRepository reports;
 	private final StoreAuthorization authorization;
@@ -53,6 +54,27 @@ public class ReportService {
 		authorization.requireWriter(storeId, userId, READER);
 		var range = range(from, to);
 		return reports.bySeller(storeId, range[0], range[1]);
+	}
+
+	/** Itens vendidos com a comissao congelada; `salespersonId` nulo = todos os vendedores. */
+	@Transactional(readOnly = true)
+	public List<Reports.CommissionLine> commissionDetail(UUID storeId, String userId, LocalDate from, LocalDate to,
+			UUID salespersonId) {
+		authorization.requireWriter(storeId, userId, READER);
+		var range = range(from, to);
+		var lines = reports.commissionLines(storeId, salespersonId, ZONE.getId(), range[0], range[1], MAX_DETAIL_LINES + 1);
+		if (lines.size() > MAX_DETAIL_LINES) {
+			throw Fields.bad("O relatorio tem mais de " + MAX_DETAIL_LINES + " itens. Reduza o periodo ou escolha um vendedor.");
+		}
+		return lines;
+	}
+
+	@Transactional(readOnly = true)
+	public List<Reports.GroupSummary> commissionByGroup(UUID storeId, String userId, LocalDate from, LocalDate to,
+			UUID salespersonId) {
+		authorization.requireWriter(storeId, userId, READER);
+		var range = range(from, to);
+		return reports.commissionByGroup(storeId, salespersonId, range[0], range[1]);
 	}
 
 	@Transactional(readOnly = true)

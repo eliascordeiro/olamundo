@@ -94,6 +94,31 @@ class ReportsIntegrationTests extends StoreApiTestSupport {
 		assertThat(none).isNotNull();
 		assertThat(none.get("commission").asText()).isEqualTo("2.00");
 
+		var detail = json.readTree(get(owner, "/api/stores/" + store + "/reports/commission-detail" + range).body());
+		assertThat(detail).as("cancelada nao entra").hasSize(4);
+		JsonNode anaLine = find(detail, "salespersonName", "Ana");
+		assertThat(anaLine.get("quantity").asInt()).isEqualTo(2);
+		assertThat(anaLine.get("lineTotal").asText()).as("base com desconto").isEqualTo("180.00");
+		assertThat(anaLine.get("commissionRate").asText()).isEqualTo("2.00");
+		assertThat(anaLine.get("commissionAmount").asText()).isEqualTo("3.60");
+		assertThat(anaLine.get("groupName").asText()).isEqualTo("SOFAS");
+		assertThat(anaLine.get("markup").asText()).isEqualTo("125.00");
+		assertThat(find(detail, "salespersonName", "Bia").get("markup").isNull()).as("sem custo").isTrue();
+		var anaOnly = json.readTree(get(owner, "/api/stores/" + store + "/reports/commission-detail" + range + "&salespersonId=" + ana).body());
+		assertThat(anaOnly).hasSize(1);
+
+		var byGroup = json.readTree(get(owner, "/api/stores/" + store + "/reports/commission-by-group" + range).body());
+		assertThat(byGroup).hasSize(2);
+		JsonNode sofaGroup = find(byGroup, "groupName", "SOFAS");
+		assertThat(sofaGroup.get("itemsTotal").asText()).isEqualTo("280.00");
+		assertThat(sofaGroup.get("cost").asText()).isEqualTo("120.00");
+		assertThat(sofaGroup.get("markup").asText()).isEqualTo("133.33");
+		assertThat(sofaGroup.get("commission").asText()).isEqualTo("5.60");
+		JsonNode mesaGroup = find(byGroup, "groupName", "MESAS");
+		assertThat(mesaGroup.get("itemsTotal").asText()).isEqualTo("300.00");
+		assertThat(mesaGroup.get("linesWithoutCost").asLong()).isEqualTo(2);
+		assertThat(mesaGroup.get("commission").asText()).isEqualTo("19.00");
+
 		var payments = json.readTree(get(owner, "/api/stores/" + store + "/reports/payments" + range).body());
 		assertThat(payments).hasSize(1);
 		assertThat(payments.get(0).get("methodName").asText()).isEqualTo("PIX");
@@ -125,7 +150,7 @@ class ReportsIntegrationTests extends StoreApiTestSupport {
 		assertThat(post(owner, "/api/stores/" + store + "/members",
 				Map.of("email", staff.account().email(), "role", "STAFF")).statusCode()).isEqualTo(201);
 		String range = "?from=2026-01-01&to=2026-01-31";
-		for (String report : List.of("by-day", "by-salesperson", "payments", "by-store")) {
+		for (String report : List.of("by-day", "by-salesperson", "payments", "by-store", "commission-detail", "commission-by-group")) {
 			String path = "/api/stores/" + store + "/reports/" + report + range;
 			assertThat(get(staff, path).statusCode()).as("staff " + report).isEqualTo(403);
 			assertThat(get(owner, path).statusCode()).as("owner " + report).isEqualTo(200);

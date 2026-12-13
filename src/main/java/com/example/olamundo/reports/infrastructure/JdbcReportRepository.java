@@ -78,6 +78,60 @@ public class JdbcReportRepository implements ReportRepository {
 						row.getBigDecimal("commission"))).list();
 	}
 
+	private static final String COMMISSION_FROM = """
+			FROM sales_orders o JOIN sales_order_lines l ON l.store_id = o.store_id AND l.order_id = o.id
+			LEFT JOIN salespeople sp ON sp.store_id = o.store_id AND sp.id = o.salesperson_id
+			LEFT JOIN customers c ON c.id = o.customer_id
+			LEFT JOIN catalog_products p ON p.store_id = l.store_id AND p.id = l.product_id
+			LEFT JOIN product_groups pg ON pg.id = p.group_id
+			WHERE o.store_id = :store AND o.status = 'CONFIRMED' AND o.confirmed_at >= :from AND o.confirmed_at < :to
+			""";
+
+	@Override
+	public List<Reports.CommissionLine> commissionLines(UUID storeId, UUID salespersonId, String zone, Instant from,
+			Instant to, int limit) {
+		var statement = jdbc.sql("""
+				SELECT o.id AS order_id, o.number, (o.confirmed_at AT TIME ZONE :zone)::date AS day, sp.name AS salesperson,
+				    c.name AS customer, l.sku, l.product_name, l.quantity, l.unit_price, l.discount, l.line_total,
+				    pg.name AS group_name, l.commission_rate, l.commission_amount, l.unit_cost,
+				    CASE WHEN l.unit_cost > 0 THEN ROUND((l.line_total / (l.unit_cost * l.quantity) - 1) * 100, 2) END AS markup
+				""" + COMMISSION_FROM + (salespersonId == null ? "" : " AND o.salesperson_id = :seller")
+				+ " ORDER BY o.confirmed_at, o.number, l.product_name LIMIT :limit")
+				.param("store", storeId).param("zone", zone).param("from", Timestamp.from(from))
+				.param("to", Timestamp.from(to)).param("limit", limit);
+		if (salespersonId != null) statement = statement.param("seller", salespersonId);
+		return statement.query((row, index) -> new Reports.CommissionLine(row.getObject("order_id", UUID.class),
+				row.getLong("number"), row.getDate("day").toLocalDate(), row.getString("salesperson"),
+				row.getString("customer"), row.getString("sku"), row.getString("product_name"), row.getInt("quantity"),
+				row.getBigDecimal("unit_price"), row.getBigDecimal("discount"), row.getBigDecimal("line_total"),
+				row.getString("group_name"), row.getBigDecimal("commission_rate"), row.getBigDecimal("commission_amount"),
+				row.getBigDecimal("unit_cost"), row.getBigDecimal("markup"))).list();
+	}
+
+	@Override
+	public List<Reports.GroupSummary> commissionByGroup(UUID storeId, UUID salespersonId, Instant from, Instant to) {
+		var statement = jdbc.sql("""
+				SELECT pg.id AS group_id, pg.name AS group_name, COUNT(*) AS lines, SUM(l.quantity) AS quantity,
+				    SUM(l.line_total) AS items_total, SUM(COALESCE(l.unit_cost, 0) * l.quantity) AS cost,
+				    COUNT(*) FILTER (WHERE l.unit_cost IS NULL) AS no_cost,
+				    SUM(l.line_total) FILTER (WHERE l.unit_cost IS NOT NULL) AS costed_total,
+				    SUM(COALESCE(l.commission_amount, 0)) AS commission
+				""" + COMMISSION_FROM + (salespersonId == null ? "" : " AND o.salesperson_id = :seller")
+				+ " GROUP BY pg.id, pg.name ORDER BY pg.name NULLS LAST")
+				.param("store", storeId).param("from", Timestamp.from(from)).param("to", Timestamp.from(to));
+		if (salespersonId != null) statement = statement.param("seller", salespersonId);
+		return statement.query((row, index) -> {
+			BigDecimal cost = row.getBigDecimal("cost");
+			BigDecimal costed = row.getBigDecimal("costed_total");
+			BigDecimal markup = cost.signum() > 0 && costed != null
+					? costed.divide(cost, 6, java.math.RoundingMode.HALF_UP).subtract(BigDecimal.ONE)
+							.multiply(BigDecimal.valueOf(100)).setScale(2, java.math.RoundingMode.HALF_UP) : null;
+			return new Reports.GroupSummary(row.getObject("group_id", UUID.class), row.getString("group_name"),
+					row.getLong("lines"), row.getLong("quantity"), row.getBigDecimal("items_total"), cost,
+					row.getLong("no_cost"), markup, row.getBigDecimal("commission"));
+		}).list();
+	}
+
 	@Override
 	public List<Reports.StoreRow> byStore(UUID ownerId, Instant from, Instant to) {
 		return jdbc.sql(PER_ORDER.formatted("o.store_id IN (SELECT id FROM stores WHERE owner_id = :owner)") + """

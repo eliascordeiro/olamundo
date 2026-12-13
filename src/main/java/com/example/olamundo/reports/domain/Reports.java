@@ -41,6 +41,21 @@ public final class Reports {
 			Totals payablesPaid, List<PaymentRow> payments, @S BigDecimal immediate, @S BigDecimal cashBalance) {
 	}
 
+	/**
+	 * Uma linha vendida (equivale a Comissao Detalhada do legado). `lineTotal` ja e com desconto e sem frete: e a base da
+	 * comissao. `markup` = valor da venda sobre o custo, em %, nulo sem custo.
+	 */
+	public record CommissionLine(UUID orderId, long orderNumber, LocalDate day, String salespersonName, String customerName,
+			String sku, String productName, int quantity, @S BigDecimal unitPrice, @S BigDecimal discount,
+			@S BigDecimal lineTotal, String groupName, @S BigDecimal commissionRate, @S BigDecimal commissionAmount,
+			@S BigDecimal unitCost, @S BigDecimal markup) {
+	}
+
+	/** Resumo por grupo (equivale a Comissao Resumida do legado); `groupName` nulo = produtos sem grupo. */
+	public record GroupSummary(UUID groupId, String groupName, long lines, long quantity, @S BigDecimal itemsTotal,
+			@S BigDecimal cost, long linesWithoutCost, @S BigDecimal markup, @S BigDecimal commission) {
+	}
+
 	public record Rate(UUID groupId, String groupName, @S BigDecimal groupRate, @S BigDecimal storeRate,
 			@S BigDecimal effectiveRate) {
 	}

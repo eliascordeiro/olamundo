@@ -13,6 +13,8 @@ public interface ReportRepository {
 
 	List<Reports.Day> byDay(UUID storeId, String zone, Instant from, Instant to);
 	List<Reports.Seller> bySeller(UUID storeId, Instant from, Instant to);
+	List<Reports.CommissionLine> commissionLines(UUID storeId, UUID salespersonId, String zone, Instant from, Instant to, int limit);
+	List<Reports.GroupSummary> commissionByGroup(UUID storeId, UUID salespersonId, Instant from, Instant to);
 	List<Reports.StoreRow> byStore(UUID ownerId, Instant from, Instant to);
 	List<Reports.PaymentRow> payments(UUID storeId, Instant from, Instant to);
 

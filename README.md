@@ -482,6 +482,11 @@ Migracao V17. Relatorios de vendas e comissao de vendedores.
   `/reports/by-day` (pedidos, itens, descontos, frete, total, custo, margem, comissao; `linesWithoutCost > 0` avisa que a
   margem esta superestimada), `/reports/by-salesperson` (inclui "sem vendedor"), `/reports/payments` (total por forma de
   pagamento) e `/reports/by-store` (todas as lojas da empresa; **somente OWNER**). Os demais: OWNER/MANAGER; STAFF recebe 403.
+- **Comissao detalhada e resumida** (equivalentes a Comissao Detalhada e Resumida do legado): `/reports/commission-detail` (uma linha por
+  item vendido: venda, data, vendedor, cliente, produto, quantidade, valor, total, taxa, comissao e MK; ate 3000 itens) e
+  `/reports/commission-by-group` (por grupo: itens, quantidade, total, custo, MK e comissao), ambos com `salespersonId` opcional.
+  A base e o valor da linha **com desconto e sem frete**; MK = valor sobre o custo, em %, calculado so com itens que tem custo.
+  No dump do legado `easy_itens.desconto` e sempre 0 (o desconto ja vem no `preco`), entao essa e a mesma base do legado.
 - Legado: o dump atual traz `comissao_loja` **vazia**; as taxas por grupo ja foram importadas com os grupos. Taxas proprias
   de uma loja sao definidas pela tela **Relatorios > Taxas de comissao**.
 - Fora: pagamento da comissao, comissao de montagem, metas e relatorio de contas a receber por periodo.

@@ -52,6 +52,24 @@ public class ReportController {
 		return reports.bySeller(storeId, userId(principal), from, to);
 	}
 
+	@GetMapping("/reports/commission-detail")
+	@Operation(summary = "Comissao detalhada: uma linha por item vendido (base sem frete e com desconto), com taxa, comissao e MK; salespersonId opcional")
+	public List<Reports.CommissionLine> commissionDetail(Principal principal, @PathVariable UUID storeId,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+			@RequestParam(required = false) UUID salespersonId) {
+		return reports.commissionDetail(storeId, userId(principal), from, to, salespersonId);
+	}
+
+	@GetMapping("/reports/commission-by-group")
+	@Operation(summary = "Comissao resumida por grupo de produtos, com total vendido, custo, MK e comissao; salespersonId opcional")
+	public List<Reports.GroupSummary> commissionByGroup(Principal principal, @PathVariable UUID storeId,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+			@RequestParam(required = false) UUID salespersonId) {
+		return reports.commissionByGroup(storeId, userId(principal), from, to, salespersonId);
+	}
+
 	@GetMapping("/reports/by-store")
 	@Operation(summary = "Vendas por loja da empresa; somente OWNER da loja informada")
 	public List<Reports.StoreRow> byStore(Principal principal, @PathVariable UUID storeId,

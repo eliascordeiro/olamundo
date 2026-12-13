@@ -501,6 +501,20 @@ Migracao V18. A venda e de uma loja, mas o estoque de cada item pode sair de **o
   regra e "qualquer loja da mesma empresa"). Os locks de saldo seguem a ordem (loja de saida, produto) para evitar deadlock.
 - Fora: transferencia entre lojas, reserva de saldo e saldo de outra loja na tela do catalogo (so o erro 409 informa a falta).
 
+## Despesas diarias e recibos ao cliente (equivalentes do legado)
+
+Migracao V26. Substituem os modulos "Despesas Diarias" (`gastos`) e "Recibo ao Cliente" (`recibo`) do legado Murimel.
+
+- **Despesas diarias** (`/api/stores/{storeId}/daily-expenses`, somente OWNER/MANAGER): `GET ?date=` devolve as despesas do dia e o
+  total das ativas; `POST` lanca uma despesa (`requestId` idempotente, data nao futura, valor com ate 2 casas); `POST /{id}/cancel`
+  (com `version`) cancela mantendo o registro e quem cancelou. O legado regravava o dia inteiro; aqui cada lancamento e auditavel.
+- **Recibos** (`/api/stores/{storeId}/customer-receipts`): qualquer membro emite e consulta; so OWNER/MANAGER cancelam. O numero e
+  **sequencial por loja** (o legado numerava por cliente, o que repetia numeros). Tem ate 4 linhas de descricao (70 caracteres),
+  tipo de entrega `NORMAL`/`ENCOMENDA`, pagamento `CREDITO`/`DEBITO`/`DINHEIRO`/`CARNE`/`OUTROS` e ate 30 produtos (codigo opcional,
+  descricao, quantidade). `GET` lista sem itens (busca por nome do cliente ou numero); `GET /{id}` traz o recibo completo para
+  impressao. Recibo cancelado continua consultavel. O cliente e o da empresa da loja.
+- Fora: historico do legado (7662 recibos e 875 despesas ainda nao foram importados), vinculo do recibo com venda/entrega e relatorio de despesas por periodo.
+
 ## Executar localmente
 
 Requisitos: JDK 21, PostgreSQL 17, MongoDB e Gradle Wrapper (incluido).

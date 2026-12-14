@@ -56,11 +56,19 @@ public class JdbcPaymentRepository implements PaymentRepository {
 	}
 
 	@Override
+	public void setDefault(UUID ownerId, UUID id, boolean value) {
+		jdbc.sql("UPDATE payment_methods SET is_default = FALSE, version = version + 1 WHERE owner_id = :owner AND is_default AND id <> :id")
+				.param("owner", ownerId).param("id", id).update();
+		jdbc.sql("UPDATE payment_methods SET is_default = :value, version = version + 1 WHERE owner_id = :owner AND id = :id AND is_default <> :value")
+				.param("value", value).param("owner", ownerId).param("id", id).update();
+	}
+
+	@Override
 	public Optional<PaymentMethod> updateMethod(UUID ownerId, UUID id, String name, PaymentMethod.Kind kind,
 			int maxInstallments, boolean active, long version, String actorId, Instant now) {
 		return jdbc.sql("""
 				UPDATE payment_methods SET name = :name, kind = :kind, max_installments = :max, active = :active,
-				    version = version + 1, updated_by = :actor, updated_at = :now
+				    is_default = is_default AND :active, version = version + 1, updated_by = :actor, updated_at = :now
 				WHERE owner_id = :owner AND id = :id AND version = :version RETURNING *
 				""").param("name", name).param("kind", kind.name()).param("max", maxInstallments)
 				.param("active", active).param("actor", actorId).param("now", Timestamp.from(now))
@@ -194,7 +202,8 @@ public class JdbcPaymentRepository implements PaymentRepository {
 		return new PaymentMethod(row.getObject("id", UUID.class), row.getObject("owner_id", UUID.class),
 				row.getString("name"), PaymentMethod.Kind.valueOf(row.getString("kind")),
 				row.getInt("max_installments"), row.getBoolean("active"), row.getLong("version"),
-				row.getTimestamp("created_at").toInstant(), row.getTimestamp("updated_at").toInstant());
+				row.getTimestamp("created_at").toInstant(), row.getTimestamp("updated_at").toInstant(),
+				row.getBoolean("is_default"));
 	}
 
 	private static SalePayment payment(ResultSet row) throws SQLException {

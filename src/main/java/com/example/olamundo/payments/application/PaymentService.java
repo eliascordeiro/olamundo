@@ -61,7 +61,7 @@ public class PaymentService {
 		if (requestId == null) throw Fields.bad("Informe requestId UUID.");
 		var data = normalize(raw);
 		var method = new PaymentMethod(requestId, ownerId, data.name(), data.kind(), data.maxInstallments(), true, 0,
-				Instant.now(), Instant.now());
+				Instant.now(), Instant.now(), false);
 		try {
 			if (!payments.insertMethod(method, userId)) {
 				var existing = payments.findMethod(ownerId, requestId);
@@ -90,6 +90,17 @@ public class PaymentService {
 		} catch (DuplicateKeyException exception) {
 			throw duplicateName();
 		}
+	}
+
+	/** A forma padrao (uma por empresa) vem pre-selecionada nos pagamentos da venda; so formas ativas. */
+	@Transactional
+	public List<PaymentMethod> setDefault(UUID storeId, String userId, UUID id, boolean value) {
+		UUID ownerId = company.companyForWriter(storeId, userId, WRITER_MESSAGE);
+		var method = payments.findMethod(ownerId, id).orElseThrow(() ->
+				new ResponseStatusException(HttpStatus.NOT_FOUND, "Forma de pagamento nao encontrada."));
+		if (value && !method.active()) throw Fields.bad("Forma de pagamento inativa nao pode ser a padrao.");
+		payments.setDefault(ownerId, id, value);
+		return payments.listMethods(ownerId);
 	}
 
 	@Transactional(readOnly = true)

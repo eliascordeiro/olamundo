@@ -449,6 +449,9 @@ Migracao V15. Carne e cheque proprios da loja viram **contas a receber** control
   revisado em `relatorio_formas_pagamento.md`. Ainda sem tela de cadastro de formas (use a API).
 - Ainda fora: recebimento parcial, juros/multa automaticos, cheque devolvido, caixa e fiscal.
 
+- **Forma padrao** (V29): uma forma ativa da empresa pode ser a padrao (`POST /payment-methods/{id}/default` com `{"value": true|false}`,
+  OWNER/MANAGER). Ela vem escolhida na primeira linha de pagamento da venda; sem padrao, a linha comeca sem forma. Inativar a forma limpa o padrao.
+
 ## Etapa 9 - entregas e montagem
 
 Migracao V16. Entrega e montagem de pedidos **confirmados**.

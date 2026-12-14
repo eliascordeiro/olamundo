@@ -77,6 +77,14 @@ public class PaymentController {
 				request.active() == null || request.active());
 	}
 
+	@PostMapping("/payment-methods/{id}/default")
+	@SecurityRequirement(name = "csrf")
+	@Operation(summary = "Definir ou remover a forma de pagamento padrao da empresa (so uma, ativa); OWNER ou MANAGER")
+	public List<PaymentMethod> setDefault(Principal principal, @PathVariable UUID storeId, @PathVariable UUID id,
+			@Valid @RequestBody DefaultChange request) {
+		return payments.setDefault(storeId, userId(principal), id, request.value());
+	}
+
 	@GetMapping("/payment-methods/{id}/rates")
 	@Operation(summary = "Taxas de parcelamento da forma de pagamento; qualquer membro")
 	public List<FinancingRate> methodRates(Principal principal, @PathVariable UUID storeId, @PathVariable UUID id) {
@@ -138,6 +146,9 @@ public class PaymentController {
 
 	private String userId(Principal principal) {
 		return accounts.currentUser(principal.getName()).id();
+	}
+
+	public record DefaultChange(@NotNull Boolean value) {
 	}
 
 	public record NewMethod(@NotNull UUID requestId, @NotNull @Size(min = 2, max = 40) String name,

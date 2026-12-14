@@ -16,6 +16,7 @@ public interface PaymentRepository {
 	boolean insertMethod(PaymentMethod method, String actorId);
 	Optional<PaymentMethod> findMethod(UUID ownerId, UUID id);
 	List<PaymentMethod> listMethods(UUID ownerId);
+	void setDefault(UUID ownerId, UUID id, boolean value);
 	Optional<PaymentMethod> updateMethod(UUID ownerId, UUID id, String name, PaymentMethod.Kind kind,
 			int maxInstallments, boolean active, long version, String actorId, Instant now);
 

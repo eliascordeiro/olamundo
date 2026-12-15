@@ -21,6 +21,8 @@ public abstract class MongoIntegrationTest {
 	static void mongoProperties(DynamicPropertyRegistry registry) {
 		registry.add("spring.mongodb.uri", MONGO::getReplicaSetUrl);
 		registry.add("app.session.secure-cookie", () -> "false");
+		registry.add("app.mail.async", () -> "false");
+		registry.add("app.public-url", () -> "https://app.test");
 		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);

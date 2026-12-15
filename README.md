@@ -581,6 +581,9 @@ Nao ha usuario ou senha padrao; crie uma conta pelo frontend.
 | `PGUSER` / `PGPASSWORD` | obrigatorias | Credenciais PostgreSQL; configuradas na hospedagem |
 | `DB_POOL_SIZE` | `5` | Maximo de conexoes por replica; dimensionar com o limite do banco |
 | `API_DOCS_ENABLED` | `false` | Habilita OpenAPI e Swagger UI autenticados |
+| `RESEND_API_KEY` | vazia | Chave do Resend para enviar e-mails; vazia = nao envia (apenas registra um aviso) |
+| `MAIL_FROM` | `Nexo <nao-responder@mail.nexovarejo.space>` | Remetente; o dominio precisa estar verificado no Resend |
+| `APP_PUBLIC_URL` | `http://localhost:5173` | Endereco publico do front-end, usado nos links dos e-mails |
 
 Nunca versione credenciais. Use o gerenciador de segredos da hospedagem.
 O usuario MongoDB precisa criar indices nas colecoes `users` e `sessions`.
@@ -769,7 +772,11 @@ Cookies devem acompanhar as requisicoes (`credentials: include`).
 | GET | `/api/auth/csrf` | Retorna `{token}`; cria sessao anonima |
 | POST | `/api/auth/register` | `{name,email,password}`; 201; depois entre pela rota de login |
 | POST | `/api/auth/login` | `{email,password}`; 200 com `{id,name,email}` |
-| GET | `/api/auth/me` | Usuario atual ou 401 |
+| GET | `/api/auth/me` | Usuario atual (`id,name,email,platformAdmin,platformOwner,emailVerified`) ou 401 |
+| POST | `/api/auth/password/forgot` | `{email}`; sempre 202, exista ou nao a conta; envia link valido por 30 min (no maximo um por minuto) |
+| POST | `/api/auth/password/reset` | `{token,password}`; 204; token de uso unico; encerra todas as sessoes da conta; 400 se invalido/expirado |
+| POST | `/api/auth/email/verify` | `{token}`; 204; link valido por 24 h, uso unico |
+| POST | `/api/auth/email/resend` | Autenticado; 204; 429 se pedido ha menos de 1 minuto |
 | POST | `/api/auth/logout` | Invalida a sessao no MongoDB; 204 |
 
 Todo POST, inclusive cadastro, login e logout, exige `X-CSRF-TOKEN` obtido
@@ -781,6 +788,16 @@ e no maximo 72 bytes UTF-8; o e-mail e normalizado para minusculas.
 
 As rotas `/` e `/api/ola` continuam publicas. A API de mensagens de teste foi
 retirada; rotas comerciais continuam exigindo sessao e protecao CSRF em POST.
+
+### Recuperacao de senha e verificacao de e-mail
+
+Os links dos e-mails apontam para `APP_PUBLIC_URL/?redefinir=TOKEN` e
+`APP_PUBLIC_URL/?verificar=TOKEN`. Os tokens tem 256 bits, so o hash SHA-256 fica
+na colecao `auth_tokens` (expira sozinha) e cada um e consumido de forma atomica.
+Um novo pedido invalida os anteriores. Redefinir a senha tambem confirma o e-mail,
+pois o link prova a posse da caixa de entrada. O login nao exige e-mail confirmado
+(contas antigas continuam entrando); o front-end mostra um aviso com "Reenviar".
+O envio e assincrono para a resposta de "esqueci a senha" nao revelar se a conta existe.
 
 ### Persistencia de sessoes
 

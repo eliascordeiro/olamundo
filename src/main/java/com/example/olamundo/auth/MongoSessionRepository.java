@@ -91,6 +91,14 @@ public class MongoSessionRepository implements SessionRepository<MapSession> {
 				org.springframework.data.mongodb.core.query.Criteria.where("_id").is(id)), StoredSession.class);
 	}
 
+	/** Encerra todas as sessões de uma conta (usado ao redefinir a senha). */
+	public void deleteByPrincipal(String email) {
+		mongo.remove(org.springframework.data.mongodb.core.query.Query.query(
+				org.springframework.data.mongodb.core.query.Criteria.where("attributes").elemMatch(
+						org.springframework.data.mongodb.core.query.Criteria.where("type").is("principal")
+								.and("value").is(email))), StoredSession.class);
+	}
+
 	@Document("sessions")
 	public record StoredSession(@Id String id, Instant createdAt, Instant lastAccessedAt,
 			long maxInactiveSeconds, Instant expiresAt, List<StoredAttribute> attributes) {

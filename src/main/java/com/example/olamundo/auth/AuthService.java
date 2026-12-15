@@ -21,9 +21,12 @@ public class AuthService {
 	private final AuthenticationManager authenticationManager;
 	private final PlatformAccess platformAccess;
 	private final OwnerAccess ownerAccess;
+	private final AccountRecoveryService recovery;
 
 	public AuthService(UserAccountRepository repository, PasswordEncoder passwordEncoder,
-			AuthenticationManager authenticationManager, PlatformAccess platformAccess, OwnerAccess ownerAccess) {
+			AuthenticationManager authenticationManager, PlatformAccess platformAccess, OwnerAccess ownerAccess,
+			AccountRecoveryService recovery) {
+		this.recovery = recovery;
 		this.repository = repository;
 		this.passwordEncoder = passwordEncoder;
 		this.authenticationManager = authenticationManager;
@@ -33,8 +36,9 @@ public class AuthService {
 
 	public void register(String name, String email, String password) {
 		try {
-			repository.insert(new UserAccount(null, name.strip(), normalizeEmail(email),
+			var account = repository.insert(new UserAccount(null, name.strip(), normalizeEmail(email),
 					passwordEncoder.encode(password), Instant.now()));
+			recovery.sendVerification(account);
 		} catch (DuplicateKeyException exception) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
 					"Nao foi possivel cadastrar com estes dados. Tente entrar na sua conta.");
@@ -54,13 +58,15 @@ public class AuthService {
 						"Conta indisponivel. Entre novamente."));
 	}
 
-	private static String normalizeEmail(String email) {
+	static String normalizeEmail(String email) {
 		return email.strip().toLowerCase(Locale.ROOT);
 	}
 
-	public record UserView(String id, String name, String email, boolean platformAdmin, boolean platformOwner) {
+	public record UserView(String id, String name, String email, boolean platformAdmin, boolean platformOwner,
+			boolean emailVerified) {
 		static UserView from(UserAccount account, boolean platformAdmin, boolean platformOwner) {
-			return new UserView(account.id(), account.name(), account.email(), platformAdmin, platformOwner);
+			return new UserView(account.id(), account.name(), account.email(), platformAdmin, platformOwner,
+					account.emailVerifiedAt() != null);
 		}
 	}
 }

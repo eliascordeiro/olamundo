@@ -23,7 +23,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -99,6 +101,21 @@ public class ServiceController {
 		return services.jobs(storeId, userId(principal), status, typeId, providerId, q, page, size);
 	}
 
+	@GetMapping("/orders/{orderId}/services")
+	@Operation(summary = "Servicos de uma venda (qualquer situacao); qualquer membro")
+	public List<Services.Job> orderServices(Principal principal, @PathVariable UUID storeId, @PathVariable UUID orderId) {
+		return services.jobsOfOrder(storeId, userId(principal), orderId);
+	}
+
+	@PostMapping("/orders/{orderId}/services")
+	@SecurityRequirement(name = "csrf")
+	@Operation(summary = "Incluir um servico numa linha de venda confirmada; OWNER ou MANAGER; 409 se ja existir")
+	@ResponseStatus(HttpStatus.CREATED)
+	public Services.Job addToOrder(Principal principal, @PathVariable UUID storeId, @PathVariable UUID orderId,
+			@Valid @RequestBody NewOrderService request) {
+		return services.addToOrder(storeId, userId(principal), orderId, request.productId(), request.serviceTypeId());
+	}
+
 	@GetMapping("/services/report")
 	@Operation(summary = "Servicos concluidos no periodo com a comissao congelada (equivale a Montagem Geral/Individual); OWNER ou MANAGER")
 	public List<Services.Job> report(Principal principal, @PathVariable UUID storeId,
@@ -145,6 +162,9 @@ public class ServiceController {
 
 	public record RateChange(@Digits(integer = 3, fraction = 2) BigDecimal discount,
 			@Digits(integer = 3, fraction = 2) BigDecimal commission) {
+	}
+
+	public record NewOrderService(@NotNull UUID productId, @NotNull UUID serviceTypeId) {
 	}
 
 	public record Mark(@NotNull Boolean enabled) {

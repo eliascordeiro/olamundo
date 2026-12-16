@@ -34,6 +34,15 @@ public interface ServiceRepository {
 
 	int cancelOpenJobs(UUID storeId, UUID orderId);
 
+	/** Cria (ou reabre, se cancelado) o servico de uma linha da venda; 0 quando a linha nao existe ou ja tem o servico ativo. */
+	int addJob(UUID storeId, UUID orderId, UUID productId, UUID typeId, Instant now);
+
+	List<Services.Job> jobsOfOrder(UUID storeId, UUID orderId);
+
+	Optional<String> orderStatus(UUID storeId, UUID orderId);
+
+	Optional<String> deliveryStatus(UUID storeId, UUID orderId);
+
 	long countDoneJobs(UUID storeId, UUID orderId);
 
 	List<Services.Job> jobs(UUID storeId, Services.Status status, UUID typeId, UUID providerId, String search,

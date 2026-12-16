@@ -45,8 +45,7 @@ public class DeliveryService {
 	}
 
 	/** `addressId` e um endereco de entrega do cliente; ausente usa o endereco principal do cliente, se houver. */
-	public record Input(LocalDate scheduledDate, UUID addressId, String notes, boolean assemblyRequired,
-			LocalDate assemblyDate, UUID assemblerId) {
+	public record Input(LocalDate scheduledDate, UUID addressId, String notes) {
 	}
 
 	public record AssemblerData(String name, String phone) {
@@ -130,21 +129,6 @@ public class DeliveryService {
 		return find(storeId, orderId, false);
 	}
 
-	@Transactional
-	public Delivery assemble(UUID storeId, String userId, UUID orderId, long version) {
-		authorization.requireWriter(storeId, userId, DELIVERY_WRITER);
-		var current = find(storeId, orderId, true);
-		if (current.assemblyStatus() == Delivery.AssemblyStatus.DONE) return current;
-		if (current.assemblyStatus() == Delivery.AssemblyStatus.NONE) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta entrega nao tem montagem.");
-		}
-		if (current.status() != Delivery.Status.DELIVERED) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "Baixe a entrega antes de concluir a montagem.");
-		}
-		if (!deliveries.markAssembled(storeId, orderId, version, userId, now())) throw stale();
-		return find(storeId, orderId, false);
-	}
-
 	@Transactional(readOnly = true)
 	public Delivery get(UUID storeId, String userId, UUID orderId) {
 		authorization.requireMember(storeId, userId);
@@ -198,25 +182,8 @@ public class DeliveryService {
 		} else if (input.addressId() != null) {
 			throw Fields.bad("Pedido sem cliente nao tem enderecos de entrega.");
 		}
-		var assemblyStatus = Delivery.AssemblyStatus.NONE;
-		LocalDate assemblyDate = null;
-		UUID assemblerId = null;
-		if (input.assemblyRequired()) {
-			assemblyStatus = Delivery.AssemblyStatus.PENDING;
-			assemblyDate = input.assemblyDate();
-			if (assemblyDate != null && assemblyDate.isBefore(input.scheduledDate())) {
-				throw Fields.bad("A montagem nao pode ser antes da entrega.");
-			}
-			if (input.assemblerId() != null) {
-				var assembler = deliveries.findAssembler(company.companyOf(storeId, userId), input.assemblerId());
-				if (assembler.isEmpty() || !assembler.get().active()) throw Fields.bad("Montador nao encontrado ou inativo.");
-				assemblerId = assembler.get().id();
-			}
-		} else if (input.assemblyDate() != null || input.assemblerId() != null) {
-			throw Fields.bad("Marque que ha montagem para informar data ou montador.");
-		}
 		return new DeliveryRepository.Data(input.scheduledDate(), zip, street, number, complement, neighborhood, city,
-				state, Fields.limited(input.notes(), 500, "Observacoes"), assemblyStatus, assemblyDate, assemblerId);
+				state, Fields.limited(input.notes(), 500, "Observacoes"));
 	}
 
 	private Delivery find(UUID storeId, UUID orderId, boolean lock) {

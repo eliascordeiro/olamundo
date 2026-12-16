@@ -173,12 +173,38 @@ public class ServiceService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Servico cancelado nao pode ser concluido.");
 		}
 		if (job.providerId() == null) throw Fields.bad("Informe o prestador antes de concluir o servico.");
+		if (repository.deliveryStatus(storeId, job.orderId()).filter("SCHEDULED"::equals).isPresent()) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "Baixe a entrega antes de concluir o servico.");
+		}
 		var rate = repository.rateFor(storeId, job.productId(), job.typeId());
 		BigDecimal price = repository.listPrice(storeId, job.orderId(), job.productId());
 		BigDecimal base = price.multiply(BigDecimal.valueOf(job.quantity()))
 				.multiply(BigDecimal.valueOf(100).subtract(rate[0])).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
 		BigDecimal amount = base.multiply(rate[1]).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
 		return repository.complete(storeId, id, version, base, rate[1], amount, userId, now()).orElseThrow(this::stale);
+	}
+
+	@Transactional(readOnly = true)
+	public List<Services.Job> jobsOfOrder(UUID storeId, String userId, UUID orderId) {
+		authorization.requireMember(storeId, userId);
+		return repository.jobsOfOrder(storeId, orderId);
+	}
+
+	/** Inclui um servico numa linha da venda confirmada, mesmo que o produto nao esteja marcado com ele. */
+	@Transactional
+	public Services.Job addToOrder(UUID storeId, String userId, UUID orderId, UUID productId, UUID typeId) {
+		UUID owner = company.companyForWriter(storeId, userId, WRITER);
+		if (!"CONFIRMED".equals(repository.orderStatus(storeId, orderId).orElse(null))) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "So e possivel incluir servico em venda confirmada.");
+		}
+		var type = type(owner, typeId);
+		if (!type.active()) throw Fields.bad("Este tipo de servico esta inativo.");
+		if (repository.addJob(storeId, orderId, productId, typeId, now()) == 0) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"O produto nao esta nesta venda ou ja tem este servico.");
+		}
+		return repository.jobsOfOrder(storeId, orderId).stream()
+				.filter(job -> job.productId().equals(productId) && job.typeId().equals(typeId)).findFirst().orElseThrow();
 	}
 
 	@Transactional

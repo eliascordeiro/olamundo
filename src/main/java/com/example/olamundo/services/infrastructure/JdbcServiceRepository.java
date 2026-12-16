@@ -139,6 +139,37 @@ public class JdbcServiceRepository implements ServiceRepository {
 	}
 
 	@Override
+	public int addJob(UUID storeId, UUID orderId, UUID productId, UUID typeId, Instant now) {
+		return jdbc.sql("""
+				INSERT INTO service_jobs (id, store_id, order_id, product_id, service_type_id, created_at)
+				SELECT gen_random_uuid(), l.store_id, l.order_id, l.product_id, :type, :now
+				FROM sales_order_lines l
+				WHERE l.store_id = :store AND l.order_id = :order AND l.product_id = :product
+				ON CONFLICT (store_id, order_id, product_id, service_type_id)
+				DO UPDATE SET status = 'OPEN', version = service_jobs.version + 1 WHERE service_jobs.status = 'CANCELLED'
+				""").param("store", storeId).param("order", orderId).param("product", productId).param("type", typeId)
+				.param("now", Timestamp.from(now)).update();
+	}
+
+	@Override
+	public List<Services.Job> jobsOfOrder(UUID storeId, UUID orderId) {
+		return jdbc.sql(JOB_SELECT + " WHERE j.store_id = :store AND j.order_id = :order ORDER BY l.product_name, t.name")
+				.param("store", storeId).param("order", orderId).query((row, index) -> job(row)).list();
+	}
+
+	@Override
+	public Optional<String> orderStatus(UUID storeId, UUID orderId) {
+		return jdbc.sql("SELECT status FROM sales_orders WHERE store_id = :store AND id = :order")
+				.param("store", storeId).param("order", orderId).query(String.class).optional();
+	}
+
+	@Override
+	public Optional<String> deliveryStatus(UUID storeId, UUID orderId) {
+		return jdbc.sql("SELECT status FROM deliveries WHERE store_id = :store AND order_id = :order")
+				.param("store", storeId).param("order", orderId).query(String.class).optional();
+	}
+
+	@Override
 	public int cancelOpenJobs(UUID storeId, UUID orderId) {
 		return jdbc.sql("""
 				UPDATE service_jobs SET status = 'CANCELLED', version = version + 1

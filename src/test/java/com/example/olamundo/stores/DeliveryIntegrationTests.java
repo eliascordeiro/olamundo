@@ -46,7 +46,7 @@ class DeliveryIntegrationTests extends StoreApiTestSupport {
 	}
 
 	@Test
-	void deliveryAndAssemblyLifecycleWithAddressSnapshot() throws Exception {
+	void deliveryLifecycleWithAddressSnapshotAndServicesDerivedStatus() throws Exception {
 		var owner = actor();
 		var staff = actor();
 		String store = createStore(owner, "Entrega").get("id").asText();
@@ -75,10 +75,6 @@ class DeliveryIntegrationTests extends StoreApiTestSupport {
 
 		assertThat(post(staff, delivery, Map.of("scheduledDate", day.toString())).statusCode()).isEqualTo(403);
 		assertThat(post(owner, delivery, Map.of("notes", "sem data")).statusCode()).isEqualTo(400);
-		assertThat(post(owner, delivery, Map.of("scheduledDate", day.toString(), "assemblyRequired", true,
-				"assemblyDate", day.minusDays(1).toString())).statusCode()).as("montagem antes").isEqualTo(400);
-		assertThat(post(owner, delivery, Map.of("scheduledDate", day.toString(), "assemblyDate", day.toString())).statusCode())
-				.as("data sem montagem").isEqualTo(400);
 		assertThat(post(owner, delivery, Map.of("scheduledDate", day.toString(), "addressId", UUID.randomUUID().toString())).statusCode())
 				.as("endereco inexistente").isEqualTo(400);
 
@@ -91,29 +87,46 @@ class DeliveryIntegrationTests extends StoreApiTestSupport {
 		assertThat(post(owner, delivery, Map.of("scheduledDate", day.toString())).statusCode()).as("duplicada").isEqualTo(409);
 
 		var changes = new HashMap<String, Object>(Map.of("version", 0, "scheduledDate", day.plusDays(1).toString(),
-				"addressId", address.toString(), "assemblyRequired", true, "assemblyDate", day.plusDays(2).toString(),
-				"assemblerId", assembler));
+				"addressId", address.toString()));
 		var updated = post(owner, delivery + "/update", changes);
 		assertThat(updated.statusCode()).as(updated.body()).isEqualTo(200);
 		var changed = json.readTree(updated.body());
 		assertThat(changed.get("street").asText()).isEqualTo("Rua da Obra");
-		assertThat(changed.get("assemblerName").asText()).isEqualTo("Montador Um");
-		assertThat(changed.get("assemblyStatus").asText()).isEqualTo("PENDING");
+		assertThat(changed.get("assemblyStatus").asText()).isEqualTo("NONE");
+		assertThat(changed.get("servicesTotal").asInt()).isZero();
 		assertThat(post(owner, delivery + "/update", changes).statusCode()).as("versao antiga").isEqualTo(409);
 		jdbc.sql("UPDATE customer_delivery_addresses SET street = 'Alterada depois' WHERE id = :id").param("id", address).update();
 		assertThat(json.readTree(get(staff, delivery).body()).get("street").asText()).as("copia do endereco").isEqualTo("Rua da Obra");
 
-		assertThat(post(owner, delivery + "/assemble", Map.of("version", 1)).statusCode()).as("antes da entrega").isEqualTo(409);
+		// A montagem agora e um servico da venda; o status da entrega e derivado dele.
+		String serviceType = json.readTree(get(owner, "/api/stores/" + store + "/service-types").body()).get(0).get("id").asText();
+		String services = "/api/stores/" + store + "/orders/" + order + "/services";
+		assertThat(post(staff, services, Map.of("productId", product, "serviceTypeId", serviceType)).statusCode()).isEqualTo(403);
+		var added = post(owner, services, Map.of("productId", product, "serviceTypeId", serviceType));
+		assertThat(added.statusCode()).as(added.body()).isEqualTo(201);
+		assertThat(post(owner, services, Map.of("productId", product, "serviceTypeId", serviceType)).statusCode()).as("repetido").isEqualTo(409);
+		var job = json.readTree(added.body());
+		var assigned = post(owner, "/api/stores/" + store + "/services/" + job.get("id").asText() + "/assign",
+				Map.of("version", 0, "providerId", assembler, "scheduledDate", day.plusDays(2).toString()));
+		assertThat(assigned.statusCode()).as(assigned.body()).isEqualTo(200);
+		var pending = json.readTree(get(owner, delivery).body());
+		assertThat(pending.get("assemblyStatus").asText()).isEqualTo("PENDING");
+		assertThat(pending.get("assemblerName").asText()).isEqualTo("Montador Um");
+		assertThat(pending.get("servicesTotal").asInt()).isEqualTo(1);
+		assertThat(post(owner, "/api/stores/" + store + "/services/" + job.get("id").asText() + "/complete", Map.of("version", 1))
+				.statusCode()).as("antes da entrega").isEqualTo(409);
 		var delivered = post(owner, delivery + "/deliver", Map.of("version", 1));
 		assertThat(delivered.statusCode()).as(delivered.body()).isEqualTo(200);
 		assertThat(json.readTree(delivered.body()).get("status").asText()).isEqualTo("DELIVERED");
 		assertThat(post(owner, delivery + "/deliver", Map.of("version", 1)).statusCode()).as("repetir").isEqualTo(200);
 		assertThat(post(owner, delivery + "/update", Map.of("version", 2, "scheduledDate", day.toString())).statusCode())
 				.as("entregue nao altera").isEqualTo(409);
-		var assembled = post(owner, delivery + "/assemble", Map.of("version", 2));
+		var assembled = post(owner, "/api/stores/" + store + "/services/" + job.get("id").asText() + "/complete", Map.of("version", 1));
 		assertThat(assembled.statusCode()).as(assembled.body()).isEqualTo(200);
-		assertThat(json.readTree(assembled.body()).get("assemblyStatus").asText()).isEqualTo("DONE");
-		assertThat(post(owner, delivery + "/assemble", Map.of("version", 2)).statusCode()).as("repetir").isEqualTo(200);
+		var done = json.readTree(get(owner, delivery).body());
+		assertThat(done.get("assemblyStatus").asText()).isEqualTo("DONE");
+		assertThat(done.get("servicesDone").asInt()).isEqualTo(1);
+		assertThat(json.readTree(get(staff, services).body())).hasSize(1);
 
 		var cancel = post(owner, "/api/stores/" + store + "/orders/" + order + "/cancel", Map.of("reason", "Cliente desistiu"));
 		assertThat(cancel.statusCode()).as(cancel.body()).isEqualTo(409);

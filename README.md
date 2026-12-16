@@ -459,17 +459,18 @@ Migracao V16. Entrega e montagem de pedidos **confirmados**.
 - **Montadores** sao da empresa (`/api/stores/{storeId}/assemblers`): qualquer membro lista; OWNER/MANAGER cadastram
   (`requestId` idempotente) e editam/inativam com `version`.
 - **Agendar**: POST `/orders/{orderId}/delivery` com `scheduledDate` (obrigatoria), `addressId` (endereco de entrega do
-  cliente; ausente usa o endereco principal do cliente, se houver; pedido sem cliente = retirada, sem endereco), `notes`,
-  `assemblyRequired`, `assemblyDate` e `assemblerId`. So pedido confirmado; segunda entrega do mesmo pedido retorna 409.
+  cliente; ausente usa o endereco principal do cliente, se houver; pedido sem cliente = retirada, sem endereco) e `notes`.
+  Montagem **nao** e mais informada aqui (veja Servicos). So pedido confirmado; segunda entrega do mesmo pedido retorna 409.
   O endereco e **copiado** no agendamento: mudar o cadastro do cliente depois nao altera a entrega.
-- **Alterar** (`/delivery/update`, exige `version`) so enquanto agendada. **Baixar** (`/delivery/deliver`) e **concluir
-  montagem** (`/delivery/assemble`) exigem `version`; repetir retorna 200. A montagem so conclui depois da entrega baixada.
+- **Alterar** (`/delivery/update`, exige `version`) so enquanto agendada. **Baixar** (`/delivery/deliver`) exige `version`;
+  repetir retorna 200. A resposta traz `assemblyStatus` (`NONE`, `PENDING`, `DONE`), `assemblyDate`, `assemblerName`,
+  `servicesTotal` e `servicesDone`, **derivados dos servicos da venda**; nao ha mais `/delivery/assemble`.
 - GET `/deliveries` lista por situacao (`SCHEDULED`, `DELIVERED`, `CANCELLED`) e data; qualquer membro consulta, so
   OWNER/MANAGER agendam e dao baixa.
 - **Cancelar o pedido** cancela a entrega agendada; se a entrega **ja foi realizada**, o cancelamento e recusado (409) e
   nada muda ate a devolucao da mercadoria ser resolvida.
 - Legado: `tools/legacy-import/murimel_assemblers.py` carrega os montadores (sem a senha do legado). Ainda sem tela de
-  cadastro de montadores (use a API ou a carga). Fora: comissao de montagem, rota/frete por entrega e agenda por montador.
+  cadastro de montadores (use a API ou a carga). Fora: rota/frete por entrega e agenda por montador.
 
 ## Etapa 10 - comissao e relatorios
 
@@ -542,7 +543,14 @@ Migracao V28. Servicos vendidos junto com produtos; **Montagem** e o primeiro ti
 - **Relatorio** `/services/report?from&to[&typeId&providerId]`: servicos concluidos no periodo (equivale a Montagem Geral e
   Individual), ate 3000 linhas; so OWNER/MANAGER.
 - Legado: `tools/legacy-import/murimel_services.py` carrega as regras por grupo e os produtos com montagem (1731 no legado).
-  Fora: montagens do historico (4517, 1397 em aberto) e a tela de entregas ainda mantem seu proprio campo de montagem.
+  Fora: montagens do historico (4517, 1397 em aberto).
+- **Unificacao com Entregas** (V30): a montagem existe somente como servico. A entrega guarda so a logistica e mostra a
+  situacao derivada dos servicos da venda. A V30 converteu as montagens que estavam nas entregas em servicos (concluidas
+  com a comissao pela regra do grupo; sem montador conhecido ficam com o prestador inativo "Nao informado (migracao)").
+  `GET /orders/{orderId}/services` lista os servicos da venda; `POST /orders/{orderId}/services` (`productId`,
+  `serviceTypeId`; OWNER/MANAGER; venda confirmada) inclui um servico numa linha mesmo sem o produto estar marcado
+  (409 se ja existir; reabre um cancelado). **Concluir** servico de venda com entrega ainda **agendada** retorna 409:
+  baixe a entrega primeiro (venda sem entrega, como retirada no balcao, conclui normalmente).
 
 ## Executar localmente
 

@@ -19,11 +19,21 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class JdbcDeliveryRepository implements DeliveryRepository {
 	private static final String SELECT = """
-			SELECT d.*, a.name AS assembler_name, o.customer_id, c.name AS customer_name, o.total AS order_total
+			SELECT d.*, o.customer_id, c.name AS customer_name, o.total AS order_total,
+			    (SELECT count(*) FROM service_jobs j WHERE j.store_id = d.store_id AND j.order_id = d.order_id
+			        AND j.status <> 'CANCELLED') AS services_total,
+			    (SELECT count(*) FROM service_jobs j WHERE j.store_id = d.store_id AND j.order_id = d.order_id
+			        AND j.status = 'DONE') AS services_done,
+			    (SELECT min(j.scheduled_date) FROM service_jobs j WHERE j.store_id = d.store_id AND j.order_id = d.order_id
+			        AND j.status = 'OPEN') AS services_date,
+			    (SELECT max(j.completed_at) FROM service_jobs j WHERE j.store_id = d.store_id AND j.order_id = d.order_id
+			        AND j.status = 'DONE') AS services_completed_at,
+			    (SELECT string_agg(DISTINCT a.name, ', ' ORDER BY a.name) FROM service_jobs j
+			        JOIN assemblers a ON a.id = j.provider_id
+			        WHERE j.store_id = d.store_id AND j.order_id = d.order_id AND j.status <> 'CANCELLED') AS services_providers
 			FROM deliveries d
 			JOIN sales_orders o ON o.store_id = d.store_id AND o.id = d.order_id
 			LEFT JOIN customers c ON c.id = o.customer_id
-			LEFT JOIN assemblers a ON a.id = d.assembler_id
 			""";
 	private final JdbcClient jdbc;
 
@@ -35,10 +45,10 @@ public class JdbcDeliveryRepository implements DeliveryRepository {
 	public boolean insert(UUID storeId, UUID orderId, Data d, String actorId, Instant now) {
 		return jdbc.sql("""
 				INSERT INTO deliveries (store_id, order_id, status, scheduled_date, zip, street, number, complement,
-				    neighborhood, city, state, notes, assembly_status, assembly_date, assembler_id,
+				    neighborhood, city, state, notes,
 				    created_by, created_at, updated_by, updated_at)
 				VALUES (:store, :order, 'SCHEDULED', :date, :zip, :street, :number, :complement, :neighborhood, :city,
-				    :state, :notes, :assembly, :assemblyDate, :assembler, :actor, :now, :actor, :now)
+				    :state, :notes, :actor, :now, :actor, :now)
 				ON CONFLICT (store_id, order_id) DO NOTHING
 				""").param("store", storeId).param("order", orderId).param("actor", actorId)
 				.param("now", Timestamp.from(now)).params(fields(d)).update() == 1;
@@ -55,7 +65,6 @@ public class JdbcDeliveryRepository implements DeliveryRepository {
 		return jdbc.sql("""
 				UPDATE deliveries SET scheduled_date = :date, zip = :zip, street = :street, number = :number,
 				    complement = :complement, neighborhood = :neighborhood, city = :city, state = :state, notes = :notes,
-				    assembly_status = :assembly, assembly_date = :assemblyDate, assembler_id = :assembler,
 				    version = version + 1, updated_by = :actor, updated_at = :now
 				WHERE store_id = :store AND order_id = :order AND status = 'SCHEDULED' AND version = :version
 				""").param("store", storeId).param("order", orderId).param("version", version)
@@ -68,17 +77,6 @@ public class JdbcDeliveryRepository implements DeliveryRepository {
 				UPDATE deliveries SET status = 'DELIVERED', delivered_at = :now, delivered_by = :actor,
 				    version = version + 1, updated_by = :actor, updated_at = :now
 				WHERE store_id = :store AND order_id = :order AND status = 'SCHEDULED' AND version = :version
-				""").param("store", storeId).param("order", orderId).param("version", version)
-				.param("actor", actorId).param("now", Timestamp.from(now)).update() == 1;
-	}
-
-	@Override
-	public boolean markAssembled(UUID storeId, UUID orderId, long version, String actorId, Instant now) {
-		return jdbc.sql("""
-				UPDATE deliveries SET assembly_status = 'DONE', assembled_at = :now, assembled_by = :actor,
-				    version = version + 1, updated_by = :actor, updated_at = :now
-				WHERE store_id = :store AND order_id = :order AND status = 'DELIVERED' AND assembly_status = 'PENDING'
-				    AND version = :version
 				""").param("store", storeId).param("order", orderId).param("version", version)
 				.param("actor", actorId).param("now", Timestamp.from(now)).update() == 1;
 	}
@@ -152,9 +150,6 @@ public class JdbcDeliveryRepository implements DeliveryRepository {
 		map.put("city", d.city());
 		map.put("state", d.state());
 		map.put("notes", d.notes());
-		map.put("assembly", d.assemblyStatus().name());
-		map.put("assemblyDate", d.assemblyDate());
-		map.put("assembler", d.assemblerId());
 		return map;
 	}
 
@@ -165,18 +160,21 @@ public class JdbcDeliveryRepository implements DeliveryRepository {
 	}
 
 	private static Delivery delivery(ResultSet row) throws SQLException {
-		var assemblyDate = row.getDate("assembly_date");
+		var assemblyDate = row.getDate("services_date");
 		var deliveredAt = row.getTimestamp("delivered_at");
-		var assembledAt = row.getTimestamp("assembled_at");
+		var assembledAt = row.getTimestamp("services_completed_at");
+		int servicesTotal = row.getInt("services_total");
+		int servicesDone = row.getInt("services_done");
+		var assemblyStatus = servicesTotal == 0 ? Delivery.AssemblyStatus.NONE
+				: servicesDone == servicesTotal ? Delivery.AssemblyStatus.DONE : Delivery.AssemblyStatus.PENDING;
 		return new Delivery(row.getObject("order_id", UUID.class), row.getObject("store_id", UUID.class),
 				Delivery.Status.valueOf(row.getString("status")), row.getDate("scheduled_date").toLocalDate(),
 				row.getString("zip"), row.getString("street"), row.getString("number"), row.getString("complement"),
 				row.getString("neighborhood"), row.getString("city"), row.getString("state"), row.getString("notes"),
-				Delivery.AssemblyStatus.valueOf(row.getString("assembly_status")),
-				assemblyDate == null ? null : assemblyDate.toLocalDate(), row.getObject("assembler_id", UUID.class),
-				row.getString("assembler_name"), deliveredAt == null ? null : deliveredAt.toInstant(),
+				assemblyStatus, assemblyDate == null ? null : assemblyDate.toLocalDate(), null,
+				row.getString("services_providers"), deliveredAt == null ? null : deliveredAt.toInstant(),
 				row.getString("delivered_by"), assembledAt == null ? null : assembledAt.toInstant(),
-				row.getString("assembled_by"), row.getLong("version"), row.getObject("customer_id", UUID.class),
-				row.getString("customer_name"), row.getBigDecimal("order_total"));
+				null, row.getLong("version"), row.getObject("customer_id", UUID.class),
+				row.getString("customer_name"), row.getBigDecimal("order_total"), servicesTotal, servicesDone);
 	}
 }

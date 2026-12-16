@@ -103,14 +103,6 @@ public class DeliveryController {
 		return deliveries.deliver(storeId, userId(principal), orderId, request.version());
 	}
 
-	@PostMapping("/orders/{orderId}/delivery/assemble")
-	@SecurityRequirement(name = "csrf")
-	@Operation(summary = "Concluir montagem (so apos a entrega baixada); repetir retorna 200; OWNER ou MANAGER")
-	public Delivery assemble(Principal principal, @PathVariable UUID storeId, @PathVariable UUID orderId,
-			@Valid @RequestBody Version request) {
-		return deliveries.assemble(storeId, userId(principal), orderId, request.version());
-	}
-
 	private String userId(Principal principal) {
 		return accounts.currentUser(principal.getName()).id();
 	}
@@ -126,19 +118,16 @@ public class DeliveryController {
 	public record Version(@NotNull @PositiveOrZero Long version) {
 	}
 
-	public record NewDelivery(@NotNull LocalDate scheduledDate, UUID addressId, @Size(max = 500) String notes,
-			Boolean assemblyRequired, LocalDate assemblyDate, UUID assemblerId) {
+	public record NewDelivery(@NotNull LocalDate scheduledDate, UUID addressId, @Size(max = 500) String notes) {
 		DeliveryService.Input toInput() {
-			return new DeliveryService.Input(scheduledDate, addressId, notes, Boolean.TRUE.equals(assemblyRequired),
-					assemblyDate, assemblerId);
+			return new DeliveryService.Input(scheduledDate, addressId, notes);
 		}
 	}
 
 	public record DeliveryChanges(@NotNull @PositiveOrZero Long version, @NotNull LocalDate scheduledDate, UUID addressId,
-			@Size(max = 500) String notes, Boolean assemblyRequired, LocalDate assemblyDate, UUID assemblerId) {
+			@Size(max = 500) String notes) {
 		DeliveryService.Input toInput() {
-			return new DeliveryService.Input(scheduledDate, addressId, notes, Boolean.TRUE.equals(assemblyRequired),
-					assemblyDate, assemblerId);
+			return new DeliveryService.Input(scheduledDate, addressId, notes);
 		}
 	}
 }

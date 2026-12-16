@@ -12,15 +12,13 @@ import com.example.olamundo.deliveries.domain.Delivery;
 public interface DeliveryRepository {
 	/** Dados editaveis de uma entrega; o endereco e uma copia do cadastro no momento do agendamento. */
 	record Data(LocalDate scheduledDate, String zip, String street, String number, String complement,
-			String neighborhood, String city, String state, String notes, Delivery.AssemblyStatus assemblyStatus,
-			LocalDate assemblyDate, UUID assemblerId) {
+			String neighborhood, String city, String state, String notes) {
 	}
 
 	boolean insert(UUID storeId, UUID orderId, Data data, String actorId, Instant now);
 	Optional<Delivery> find(UUID storeId, UUID orderId, boolean lock);
 	boolean update(UUID storeId, UUID orderId, Data data, long version, String actorId, Instant now);
 	boolean markDelivered(UUID storeId, UUID orderId, long version, String actorId, Instant now);
-	boolean markAssembled(UUID storeId, UUID orderId, long version, String actorId, Instant now);
 	void cancelScheduled(UUID storeId, UUID orderId, String actorId, Instant now);
 	List<Delivery> list(UUID storeId, Delivery.Status status, LocalDate from, LocalDate to, int limit, long offset);
 

@@ -48,12 +48,27 @@ public class JdbcProductRepository implements ProductRepository {
 					""").param("storeId", storeId).param("limit", limit).param("offset", offset)
 					.query((row, index) -> product(row)).list();
 		}
-		String like = "%" + text.toLowerCase().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-		return jdbc.sql(SELECT + """
-				WHERE p.store_id = :storeId AND (lower(p.sku) LIKE :like OR lower(p.name) LIKE :like)
-				ORDER BY (lower(p.sku) = :exact) DESC, lower(p.name), p.id LIMIT :limit OFFSET :offset
-				""").param("storeId", storeId).param("like", like).param("exact", text.toLowerCase())
-				.param("limit", limit).param("offset", offset).query((row, index) -> product(row)).list();
+		// Cada palavra precisa aparecer no nome ou no SKU, sem acento e em qualquer ordem.
+		var words = java.util.Arrays.stream(text.split("\\s+")).filter(word -> !word.isBlank()).limit(8).toList();
+		var where = new StringBuilder("WHERE p.store_id = :storeId");
+		var params = new java.util.LinkedHashMap<String, Object>();
+		for (int i = 0; i < words.size(); i++) {
+			where.append(" AND (search_text(p.name) LIKE :w").append(i).append(" OR search_text(p.sku) LIKE :w").append(i).append(")");
+			params.put("w" + i, "%" + escapeLike(words.get(i)) + "%");
+		}
+		params.put("exact", text.toLowerCase());
+		params.put("prefix", escapeLike(text.toLowerCase()) + "%");
+		return jdbc.sql(SELECT + where + """
+				 ORDER BY (lower(p.sku) = :exact) DESC, (lower(p.sku) LIKE :prefix) DESC, lower(p.name), p.id
+				 LIMIT :limit OFFSET :offset
+				""").param("storeId", storeId).params(params).param("limit", limit).param("offset", offset)
+				.query((row, index) -> product(row)).list();
+	}
+
+	// search_text() remove acentos e usa minusculas; o termo e normalizado da mesma forma no banco.
+	private static String escapeLike(String value) {
+		return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase()
+				.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 
 	@Override

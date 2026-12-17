@@ -56,6 +56,24 @@ class OrderSearchIntegrationTests extends StoreApiTestSupport {
                 assertThat(skus(owner, a, "")).hasSize(2);
         }
 
+        @Test
+        void productSearchIgnoresAccentsAndWordOrderAndRanksSkuFirst() throws Exception {
+                var owner = actor();
+                String store = createStore(owner, "Busca palavras").get("id").asText();
+                product(owner, store, "20170134", "COZ HERVAL PH 3051 BALCAO");
+                product(owner, store, "ARM-1", "Armário Roupeiro 3 Portas");
+                product(owner, store, "CAMA-9", "Cama Box Casal");
+                product(owner, store, "2017", "Mesa 2017");
+
+                assertThat(skus(owner, store, "armario")).containsExactly("ARM-1");
+                assertThat(skus(owner, store, "ARMÁRIO roupeiro")).containsExactly("ARM-1");
+                assertThat(skus(owner, store, "casal cama")).containsExactly("CAMA-9");
+                assertThat(skus(owner, store, "portas armario 3")).containsExactly("ARM-1");
+                assertThat(skus(owner, store, "balcao herval")).containsExactly("20170134");
+                assertThat(skus(owner, store, "cama inexistente")).isEmpty();
+                assertThat(skus(owner, store, "2017")).containsExactly("2017", "20170134");
+        }
+
         private List<String> skus(Actor actor, String store, String q) throws Exception {
                 var response = get(actor, "/api/stores/" + store + "/products?q=" + java.net.URLEncoder.encode(q, "UTF-8"));
                 assertThat(response.statusCode()).as(response.body()).isEqualTo(200);

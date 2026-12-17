@@ -220,6 +220,11 @@ somente OWNER e MANAGER podem cadastrar produtos.
 | GET | `/api/stores/{storeId}/products/{productId}` | Membro; produto deve pertencer a loja indicada |
 | POST | `/api/stores/{storeId}/products` | OWNER ou MANAGER + CSRF; retorna 201 com Location |
 
+**Busca** (`?q=`, V31): feita no banco, sobre **todos** os produtos da loja (nunca so a pagina atual). Cada palavra digitada
+precisa aparecer no nome ou no SKU, **sem diferenciar acentos nem maiusculas e em qualquer ordem**
+("armario roupeiro" acha "Roupeiro Armário"). A ordem do resultado e: SKU exato, SKU que comeca com o texto, nome.
+Usa `pg_trgm` + `unaccent` (funcao `search_text()`) com indices GIN em nome e SKU. Maximo de 8 palavras e 100 caracteres.
+
 Exemplo de cadastro (preco decimal em texto e aceito para evitar conversao
 para ponto flutuante no navegador):
 
